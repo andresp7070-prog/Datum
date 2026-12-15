@@ -56,7 +56,6 @@ export async function crearCliente(input: {
   plan: string;
   montoMensual: string;
   facturacion: string;
-  diaPago: string;
   nombreCliente: string;
   correoCliente: string;
   nit: string;
@@ -118,13 +117,6 @@ export async function crearCliente(input: {
   }
   if (input.facturacion !== "mensual" && input.facturacion !== "anual") {
     return { ok: false, error: "Elige una frecuencia de facturación válida." };
-  }
-  let diaPago: number | null = null;
-  if (input.diaPago.trim()) {
-    diaPago = Number(input.diaPago);
-    if (!Number.isInteger(diaPago) || diaPago < 1 || diaPago > 31) {
-      return { ok: false, error: "El día de pago debe ser un número entre 1 y 31." };
-    }
   }
 
   const supabase = createAdminClient();
@@ -214,18 +206,16 @@ export async function crearCliente(input: {
     return { ok: false, error: `No se pudo crear el perfil: ${errorPerfil.message}` };
   }
 
-  // 4. Suscripción — plan, monto, si se factura mensual o anual, y día de
-  // pago acordados, y arranca en 'prueba' (fecha_fin_prueba usa su default
-  // de 15 días calendario, la misma prueba gratuita del contrato). El cobro
-  // real ya es automático con Wompi una vez el cliente agrega su método de
-  // pago (ver sección "Cobros" en CLAUDE.md) — lo dispara fecha_proximo_cobro,
-  // no estos campos; dia_pago queda solo como dato de referencia.
+  // 4. Suscripción — plan, monto, y si se factura mensual o anual, y arranca
+  // en 'prueba' (fecha_fin_prueba usa su default de 15 días calendario, la
+  // misma prueba gratuita del contrato). El cobro real ya es automático con
+  // Wompi una vez el cliente agrega su método de pago (ver sección "Cobros"
+  // en CLAUDE.md) — lo dispara fecha_proximo_cobro, nunca un día fijo del mes.
   const { error: errorSuscripcion } = await supabase.from("suscripciones").insert({
     empresa_id: empresaCreada.id,
     monto_mensual: montoMensual,
     plan: input.plan,
     facturacion: input.facturacion,
-    dia_pago: diaPago,
   });
   if (errorSuscripcion) {
     await supabase.auth.admin.deleteUser(usuarioId);

@@ -73,7 +73,6 @@ export function NuevoClienteForm() {
   const [plan, setPlan] = useState("basic");
   const [montoMensual, setMontoMensual] = useState("199000");
   const [facturacion, setFacturacion] = useState("mensual");
-  const [diaPago, setDiaPago] = useState("");
   const [nombreCliente, setNombreCliente] = useState("");
   const [correoCliente, setCorreoCliente] = useState("");
   const [nit, setNit] = useState("");
@@ -136,7 +135,6 @@ export function NuevoClienteForm() {
         plan,
         montoMensual,
         facturacion,
-        diaPago,
         nombreCliente,
         correoCliente,
         nit,
@@ -159,7 +157,6 @@ export function NuevoClienteForm() {
       setPlan("basic");
       setMontoMensual("199000");
       setFacturacion("mensual");
-      setDiaPago("");
       setNombreCliente("");
       setCorreoCliente("");
       setNit("");
@@ -298,26 +295,6 @@ export function NuevoClienteForm() {
                 </p>
               );
             })()}
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700">
-            Día de pago del mes <span className="font-normal text-gray-400">(opcional)</span>
-          </label>
-          <input
-            type="number"
-            min={1}
-            max={31}
-            value={diaPago}
-            onChange={(e) => setDiaPago(e.target.value)}
-            placeholder="Ej. 5"
-            className="w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none"
-          />
-          <p className="mt-1 text-xs text-gray-400">
-            Dato de referencia nomás — el cobro real ya es automático con Wompi: se dispara solo
-            cuando termina la prueba gratuita de 15 días (o antes, si el cliente agrega su método
-            de pago primero), no en este día del mes.
-          </p>
         </div>
 
         <div>

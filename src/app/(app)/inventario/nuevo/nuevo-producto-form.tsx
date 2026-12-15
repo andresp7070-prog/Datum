@@ -7,9 +7,8 @@ import { sinTildes, primeraMayuscula } from "@/lib/texto";
 import { ejemplosInventario } from "@/lib/ejemplos-negocio";
 import { UNIDADES } from "@/lib/unidades";
 import { CampoMoneda } from "@/components/campo-moneda";
-import { comprimirImagen, TAMANO_MAXIMO_ORIGINAL_BYTES } from "@/lib/imagenes";
 import { RecetaLineas, type LineaRecetaValor } from "../receta-lineas";
-import { guardarReceta, subirFotoProducto } from "../[id]/actions";
+import { guardarReceta } from "../[id]/actions";
 import { crearProducto, reabastecerProducto } from "./actions";
 
 type ItemExistente = {
@@ -94,8 +93,6 @@ export function NuevoProductoForm({
   const [esInsumo, setEsInsumo] = useState(false);
   const [contenidoPorUnidad, setContenidoPorUnidad] = useState("");
   const [receta, setReceta] = useState<LineaRecetaValor[]>([]);
-  const [fotoFile, setFotoFile] = useState<File | null>(null);
-  const [errorFoto, setErrorFoto] = useState<string | null>(null);
 
   const insumosDisponibles = items
     .filter((item) => item.id !== itemExistente?.id)
@@ -192,18 +189,6 @@ export function NuevoProductoForm({
     setContenidoPorUnidad("");
     setSku("");
     setEsInsumo(false);
-    setFotoFile(null);
-    setErrorFoto(null);
-  }
-
-  async function subirFotoSiHay(itemId: string): Promise<string | null> {
-    if (!fotoFile) return null;
-    const archivo = await comprimirImagen(fotoFile);
-    const formData = new FormData();
-    formData.set("itemId", itemId);
-    formData.set("foto", archivo);
-    const resultado = await subirFotoProducto(formData);
-    return resultado.error;
   }
 
   async function guardar() {
@@ -300,7 +285,6 @@ export function NuevoProductoForm({
           setError(resultado.error);
           return;
         }
-        const errorFoto = await subirFotoSiHay(itemExistente.id);
         if (volverAReceta) {
           if (receta.length > 0) {
             const resultadoReceta = await guardarReceta({
@@ -315,11 +299,7 @@ export function NuevoProductoForm({
           router.push(`/inventario/${itemExistente.id}`);
           return;
         }
-        setMensajeExito(
-          errorFoto
-            ? `"${nombreFinal}" reabastecido correctamente, pero la foto no se pudo subir: ${errorFoto}`
-            : `"${nombreFinal}" reabastecido correctamente.`,
-        );
+        setMensajeExito(`"${nombreFinal}" reabastecido correctamente.`);
         reiniciarFormulario();
         router.refresh();
       } else {
@@ -349,7 +329,6 @@ export function NuevoProductoForm({
           setError(resultado.error ?? "No se pudo guardar el producto.");
           return;
         }
-        const errorFoto = await subirFotoSiHay(resultado.id);
         if (volverAReceta) {
           if (receta.length > 0) {
             const resultadoReceta = await guardarReceta({
@@ -364,11 +343,7 @@ export function NuevoProductoForm({
           router.push(`/inventario/${resultado.id}`);
           return;
         }
-        setMensajeExito(
-          errorFoto
-            ? `"${nombreFinal}" creado correctamente, pero la foto no se pudo subir: ${errorFoto}`
-            : `"${nombreFinal}" creado correctamente.`,
-        );
+        setMensajeExito(`"${nombreFinal}" creado correctamente.`);
         reiniciarFormulario();
         router.refresh();
       }
@@ -585,32 +560,6 @@ export function NuevoProductoForm({
     </div>
   );
 
-  const campoFoto = (
-    <div>
-      <label className="mb-1 block text-sm font-medium text-gray-700">Foto (opcional)</label>
-      <input
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        onChange={(e) => {
-          const file = e.target.files?.[0] ?? null;
-          // La validación real de tamaño pasa después de comprimir, al
-          // guardar — la mayoría de las fotos de celular pesan varios MB de
-          // entrada pero terminan muy por debajo del límite ya comprimidas.
-          if (file && file.size > TAMANO_MAXIMO_ORIGINAL_BYTES) {
-            setErrorFoto("El archivo es demasiado grande — elige una foto más liviana.");
-            setFotoFile(null);
-            e.target.value = "";
-            return;
-          }
-          setErrorFoto(null);
-          setFotoFile(file);
-        }}
-        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1 file:text-sm"
-      />
-      {errorFoto && <p className="mt-1 text-xs text-red-600">{errorFoto}</p>}
-    </div>
-  );
-
   const campoUnidad = (
     <div>
       <label className="mb-1 block text-sm font-medium text-gray-700">
@@ -794,7 +743,6 @@ export function NuevoProductoForm({
             {campoUnidad}
             {campoContenido}
             {campoCantidad}
-            {campoFoto}
             <p className="text-xs text-gray-400">* Campos obligatorios</p>
           </div>
         </div>
@@ -812,7 +760,6 @@ export function NuevoProductoForm({
           {campoCosto}
           {campoEsInsumo}
           {campoPrecioVenta}
-          {campoFoto}
           <p className="text-xs text-gray-400">* Campos obligatorios</p>
         </div>
       )}

@@ -5,7 +5,6 @@ import { etiquetaUnidad } from "@/lib/unidades";
 import { calcularMaxProducible, promedioDiasEntreVentas } from "@/lib/inventario";
 import { etiquetaFrecuenciaPago } from "@/lib/proveedores";
 import { firmarFotoUrl } from "@/lib/fotos";
-import { FotoProducto } from "./foto-producto";
 import { AjustarInventario } from "./ajustar-inventario";
 import { DarDotacion } from "./dar-dotacion";
 
@@ -140,7 +139,14 @@ export default async function FichaProductoPage({
       <div className="rounded-xl border border-gray-200 p-4">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-4">
-            <FotoProducto itemId={item.id} empresaId={perfil.empresa_id} fotoUrl={fotoUrl} />
+            {fotoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={fotoUrl}
+                alt=""
+                className="h-24 w-24 shrink-0 rounded-xl border border-gray-200 bg-gray-50 object-contain p-1"
+              />
+            )}
             <div>
               <h1 className="text-lg font-semibold text-gray-900">{item.nombre}</h1>
               <p className="mt-0.5 font-mono text-xs text-gray-400">SKU: {item.sku ?? "—"}</p>

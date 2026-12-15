@@ -109,7 +109,22 @@ export default async function VentasPage({
 
   if (puntoSeleccionado) query = query.eq("punto_venta_id", puntoSeleccionado);
 
-  const { data } = await query;
+  const { data, error: errorVentas } = await query;
+
+  // Antes, un error acá (de cualquier tipo) quedaba en silencio: "data"
+  // caía en null y la pantalla mostraba "Todavía no hay ventas
+  // registradas", exactamente igual que si de verdad no hubiera ninguna —
+  // sin ningún aviso de que la consulta había fallado.
+  if (errorVentas) {
+    return (
+      <div>
+        <VentasTabs permiteApartados={permiteApartados} />
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+          No se pudo cargar el historial de ventas: {errorVentas.message}
+        </p>
+      </div>
+    );
+  }
 
   const ventas = (data ?? []) as unknown as Venta[];
 

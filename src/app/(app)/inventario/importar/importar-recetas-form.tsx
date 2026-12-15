@@ -6,6 +6,7 @@ import { parsearCsv } from "@/lib/csv";
 import { sinTildes, numeroDesdeTexto } from "@/lib/texto";
 import { normalizarUnidad, etiquetaUnidad, convertir } from "@/lib/unidades";
 import { DescargarCsv } from "@/components/descargar-csv";
+import { createClient } from "@/lib/supabase/client";
 import { cargarRecetasIniciales, type FilaRecetaImportacion } from "./actions";
 
 const COLUMNAS_ESPERADAS = ["producto", "insumo", "cantidad", "medida"];
@@ -31,16 +32,12 @@ function formatoCantidad(valor: number) {
 
 export function ImportarRecetasForm({
   puntoVentaId = null,
-  items = [],
 }: {
   puntoVentaId?: string | null;
-  items?: { nombre: string; unidad: string }[];
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
-  // Mismo criterio de coincidencia (sin tildes, sin mayúsculas) que usa
-  // cargar_recetas_iniciales() del lado del servidor.
-  const unidadPorNombre = new Map(items.map((item) => [sinTildes(item.nombre), item.unidad]));
+  const supabase = createClient();
 
   const [filas, setFilas] = useState<FilaPreview[]>([]);
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null);
@@ -65,7 +62,7 @@ export function ImportarRecetasForm({
     setNombreArchivo(file.name);
 
     const lector = new FileReader();
-    lector.onload = () => {
+    lector.onload = async () => {
       const texto = String(lector.result ?? "");
       const filasCrudas = parsearCsv(texto);
 
@@ -84,6 +81,22 @@ export function ImportarRecetasForm({
         setFilas([]);
         return;
       }
+
+      // Se consulta justo acá, en vez de recibirlo como prop del servidor —
+      // si se acaba de cargar el Paso 1, la pantalla todavía podía no haberse
+      // refrescado todavía con los productos recién creados, y esta unidad
+      // es la que decide si "medida" convierte bien o se guarda cruda (bug
+      // real detectado 2026-12-15: una receta quedó en "150 kilogramo" en
+      // vez de convertir "150 gramos" a 0.15 kg, porque la unidad del insumo
+      // todavía no se conocía en el momento de leer el archivo).
+      let itemsQuery = supabase.from("inventario_items").select("nombre, unidad");
+      if (puntoVentaId) itemsQuery = itemsQuery.eq("punto_venta_id", puntoVentaId);
+      const { data: itemsFrescos } = await itemsQuery;
+      // Mismo criterio de coincidencia (sin tildes, sin mayúsculas) que usa
+      // cargar_recetas_iniciales() del lado del servidor.
+      const unidadPorNombre = new Map(
+        (itemsFrescos ?? []).map((item) => [sinTildes(item.nombre), item.unidad]),
+      );
 
       const indice = Object.fromEntries(COLUMNAS_ESPERADAS.map((c) => [c, encabezado.indexOf(c)]));
 

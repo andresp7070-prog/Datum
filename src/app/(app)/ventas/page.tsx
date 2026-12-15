@@ -52,6 +52,7 @@ const etiquetaMetodoPago: Record<string, string> = {
   transferencia: "Transferencia",
   nequi: "Nequi",
   daviplata: "Daviplata",
+  bre_b: "Bre-B",
   otro: "Otro",
 };
 

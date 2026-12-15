@@ -76,7 +76,7 @@ create table empresas (
   -- Catálogo fijo de métodos de pago (igual para toda la plataforma); cada
   -- empresa activa cuáles acepta. Editable por ahora en la tabla de Supabase.
   metodos_pago_disponibles text[] not null default '{efectivo,tarjeta,transferencia}'
-    check (metodos_pago_disponibles <@ array['efectivo','tarjeta','transferencia','nequi','daviplata','otro']::text[]),
+    check (metodos_pago_disponibles <@ array['efectivo','tarjeta','transferencia','nequi','daviplata','bre_b','otro']::text[]),
   logo_path text,  -- ruta dentro del bucket 'empresas-logos' de Supabase Storage; opcional
   -- Cuánto paga esta empresa al mes por la suscripción — se llena a mano por
   -- ahora (los precios de los planes no están en firme, y no hay pasarela de
@@ -214,7 +214,7 @@ create table ventas (
   cliente_nombre text,
   producto text,
   metodo_pago text
-    check (metodo_pago is null or metodo_pago in ('efectivo','tarjeta','transferencia','nequi','daviplata','otro')),
+    check (metodo_pago is null or metodo_pago in ('efectivo','tarjeta','transferencia','nequi','daviplata','bre_b','otro')),
   atributos jsonb default '{}',  -- lo que varía por tipo de negocio: canal de venta, tipo de servicio, etc.
   -- Número simple y consecutivo por empresa (Venta #1, #2...) para
   -- referirse a una venta sin usar el id técnico — útil en recibos,

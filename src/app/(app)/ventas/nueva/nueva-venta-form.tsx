@@ -683,7 +683,7 @@ export function NuevaVentaForm({
           {contactoId && (
             <p className="mt-1 text-xs text-green-600">Cliente existente confirmado</p>
           )}
-          {!contactoId && nombre.trim().length >= 2 && sugerenciasCliente.length === 0 && (
+          {!contactoId && nombre.trim() !== "" && sugerenciasCliente.length === 0 && (
             <p className="mt-1 text-xs text-gray-400">
               Cliente nuevo — se registrará automáticamente.
             </p>

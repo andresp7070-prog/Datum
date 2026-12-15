@@ -63,16 +63,31 @@ export default async function NuevaVentaPage() {
   // de abono inicial, nada de cambiar cómo se cargan los productos.
   const permiteApartados = Boolean(empresa?.permite_apartados);
 
+  // Todos los contactos de la empresa, cargados completos de una sola vez —
+  // igual que el catálogo de productos — para que la búsqueda de cliente se
+  // filtre en memoria y se sienta igual de instantánea, sin ida y vuelta a
+  // internet por cada letra. Solo tiene sentido si hay CRM activo.
+  const contactosQuery = crmActivo
+    ? supabase
+        .from("crm_contactos")
+        .select("id, nombre, telefono, email, placa:atributos->>placa")
+        .eq("empresa_id", perfil.empresa_id)
+        .order("nombre")
+    : Promise.resolve({ data: [] as { id: string; nombre: string; telefono: string | null; email: string | null; placa: string | null }[] });
+
   // Sin el módulo de Inventario, la empresa no tiene catálogo — la persona
   // escribe libremente qué vendió, y solo le ayudamos con lo que ya haya
   // escrito antes, en vez de un catálogo real.
   if (!inventarioActivo) {
-    const { data: ventasPrevias } = await supabase
-      .from("ventas_items")
-      .select("nombre_libre, ventas!inner(empresa_id)")
-      .eq("ventas.empresa_id", perfil.empresa_id)
-      .not("nombre_libre", "is", null)
-      .limit(500);
+    const [{ data: ventasPrevias }, { data: contactosData }] = await Promise.all([
+      supabase
+        .from("ventas_items")
+        .select("nombre_libre, ventas!inner(empresa_id)")
+        .eq("ventas.empresa_id", perfil.empresa_id)
+        .not("nombre_libre", "is", null)
+        .limit(500),
+      contactosQuery,
+    ]);
 
     const sugerenciasProductos = Array.from(
       new Set((ventasPrevias ?? []).map((v) => v.nombre_libre).filter((n): n is string => Boolean(n))),
@@ -86,6 +101,7 @@ export default async function NuevaVentaPage() {
         metodosPago={empresa?.metodos_pago_disponibles ?? []}
         promociones={[]}
         crmActivo={crmActivo}
+        contactos={contactosData ?? []}
         puntoVentaId={puntoSeleccionado}
         permiteApartados={permiteApartados}
         facturaElectronicaActiva={facturaElectronicaActiva}
@@ -121,13 +137,15 @@ export default async function NuevaVentaPage() {
     );
   }
 
-  // Las tres son independientes entre sí — solo necesitan empresa_id y el
+  // Las cuatro son independientes entre sí — solo necesitan empresa_id y el
   // punto ya resuelto, así que salen juntas en vez de una detrás de otra.
-  const [{ data: itemsData }, { data: velocidadData }, { data: promocionesData }] = await Promise.all([
-    itemsQuery,
-    supabase.from("vista_velocidad_ventas").select("item_id, unidades_por_dia").eq("empresa_id", perfil.empresa_id),
-    promocionesQuery,
-  ]);
+  const [{ data: itemsData }, { data: velocidadData }, { data: promocionesData }, { data: contactosData }] =
+    await Promise.all([
+      itemsQuery,
+      supabase.from("vista_velocidad_ventas").select("item_id, unidades_por_dia").eq("empresa_id", perfil.empresa_id),
+      promocionesQuery,
+      contactosQuery,
+    ]);
 
   const velocidadPorItem = new Map(
     (velocidadData ?? []).map((v) => [v.item_id, Number(v.unidades_por_dia)]),
@@ -183,6 +201,7 @@ export default async function NuevaVentaPage() {
       metodosPago={empresa?.metodos_pago_disponibles ?? []}
       promociones={promociones}
       crmActivo={crmActivo}
+      contactos={contactosData ?? []}
       puntoVentaId={puntoSeleccionado}
       permiteApartados={permiteApartados}
       facturaElectronicaActiva={facturaElectronicaActiva}

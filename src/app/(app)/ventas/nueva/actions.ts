@@ -9,39 +9,6 @@ import {
   formatearErroresFactus,
 } from "@/lib/factus";
 
-export type ClienteEncontrado = {
-  id: string;
-  nombre: string;
-  telefono: string | null;
-  email: string | null;
-};
-
-export async function buscarClientes(query: string): Promise<ClienteEncontrado[]> {
-  if (!query.trim()) return [];
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return [];
-
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id")
-    .eq("id", user.id)
-    .single();
-
-  if (!perfil?.empresa_id) return [];
-
-  const { data, error } = await supabase.rpc("buscar_clientes", {
-    p_empresa_id: perfil.empresa_id,
-    p_query: query,
-  });
-
-  if (error) return [];
-  return data ?? [];
-}
-
 // Documento guardado de un cliente que ya facturó electrónicamente antes
 // (ver facturarVentaElectronicamente() más abajo, que es quien lo guarda
 // en crm_contactos.atributos) — así "Agregar venta" puede prellenarlo en

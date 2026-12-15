@@ -8,14 +8,12 @@ import { sinTildes } from "@/lib/texto";
 import { etiquetaUnidad } from "@/lib/unidades";
 import { EntradaMoneda } from "@/components/campo-moneda";
 import {
-  buscarClientes,
   guardarVenta,
   deshacerVenta,
   registrarApartado,
   obtenerProgresoFidelidad,
   obtenerDocumentoCliente,
   facturarVentaElectronicamente,
-  type ClienteEncontrado,
 } from "./actions";
 
 const TIPOS_DOCUMENTO = [
@@ -35,6 +33,14 @@ type ItemCatalogo = {
   marca: string | null;
   sku: string | null;
   diasRestantes: number | null;
+};
+
+type ClienteCatalogo = {
+  id: string;
+  nombre: string;
+  telefono: string | null;
+  email: string | null;
+  placa: string | null;
 };
 
 function etiquetaProducto(item: ItemCatalogo) {
@@ -134,6 +140,23 @@ function filtrarSugerencias(sugerencias: string[], query: string) {
   return sugerencias.filter((s) => sinTildes(s).includes(q)).slice(0, 8);
 }
 
+// Mismo criterio de coincidencia que buscar_clientes() del lado del
+// servidor (nombre, teléfono o placa), pero filtrando en memoria sobre la
+// lista ya cargada — sin ida y vuelta a internet por cada letra, igual que
+// ya funciona la búsqueda de producto.
+function filtrarClientes(contactos: ClienteCatalogo[], query: string) {
+  const q = sinTildes(query.trim());
+  if (!q) return [];
+  return contactos
+    .filter(
+      (c) =>
+        sinTildes(c.nombre).includes(q) ||
+        sinTildes(c.telefono ?? "").includes(q) ||
+        sinTildes(c.placa ?? "").includes(q),
+    )
+    .slice(0, 8);
+}
+
 export function NuevaVentaForm({
   items,
   sugerenciasProductos,
@@ -141,6 +164,7 @@ export function NuevaVentaForm({
   metodosPago,
   promociones,
   crmActivo,
+  contactos = [],
   puntoVentaId = null,
   permiteApartados = false,
   facturaElectronicaActiva = false,
@@ -151,6 +175,7 @@ export function NuevaVentaForm({
   metodosPago: string[];
   promociones: Promocion[];
   crmActivo: boolean;
+  contactos?: ClienteCatalogo[];
   puntoVentaId?: string | null;
   permiteApartados?: boolean;
   facturaElectronicaActiva?: boolean;
@@ -169,9 +194,7 @@ export function NuevaVentaForm({
   const [telefono, setTelefono] = useState("");
   const [email, setEmail] = useState("");
   const [contactoId, setContactoId] = useState<string | null>(null);
-  const [sugerencias, setSugerencias] = useState<ClienteEncontrado[]>([]);
   const [mostrarSugerencias, setMostrarSugerencias] = useState(false);
-  const [busquedaClienteLista, setBusquedaClienteLista] = useState(false);
 
   const [facturarElectronicamente, setFacturarElectronicamente] = useState(false);
   const [tipoDocumento, setTipoDocumento] = useState(TIPOS_DOCUMENTO[0].value);
@@ -227,23 +250,12 @@ export function NuevaVentaForm({
     }
   }
 
-  useEffect(() => {
-    if (!crmActivo) return;
-    const timeout = setTimeout(async () => {
-      if (contactoId || nombre.trim().length < 2) {
-        setSugerencias([]);
-        setBusquedaClienteLista(true);
-        return;
-      }
-      const resultados = await buscarClientes(nombre);
-      setSugerencias(resultados);
-      setMostrarSugerencias(true);
-      setBusquedaClienteLista(true);
-    }, 300);
-    return () => clearTimeout(timeout);
-  }, [nombre, contactoId, crmActivo]);
+  // Filtrado en memoria sobre "contactos" (ya cargado completo al abrir la
+  // pantalla) — nunca una llamada a internet por cada letra, así se siente
+  // igual de instantáneo que la búsqueda de producto.
+  const sugerenciasCliente = contactoId ? [] : filtrarClientes(contactos, nombre);
 
-  function seleccionarCliente(cliente: ClienteEncontrado) {
+  function seleccionarCliente(cliente: ClienteCatalogo) {
     setNombre(cliente.nombre);
     setTelefono(cliente.telefono ?? "");
     setEmail(cliente.email ?? "");
@@ -616,8 +628,6 @@ export function NuevaVentaForm({
       setTelefono("");
       setEmail("");
       setContactoId(null);
-      setSugerencias([]);
-      setBusquedaClienteLista(false);
       setFacturarElectronicamente(false);
       setNumeroDocumento("");
       setFecha(ahoraFecha());
@@ -647,14 +657,14 @@ export function NuevaVentaForm({
           <input
             value={nombre}
             onChange={(e) => actualizarNombre(e.target.value)}
-            onFocus={() => setMostrarSugerencias(sugerencias.length > 0)}
+            onFocus={() => setMostrarSugerencias(true)}
             onBlur={() => setTimeout(() => setMostrarSugerencias(false), 150)}
             className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none"
             placeholder="Nombre del cliente"
           />
-          {mostrarSugerencias && sugerencias.length > 0 && (
+          {mostrarSugerencias && sugerenciasCliente.length > 0 && (
             <ul className="absolute z-10 mt-1 w-full rounded-lg border border-gray-200 bg-white shadow-sm">
-              {sugerencias.map((cliente) => (
+              {sugerenciasCliente.map((cliente) => (
                 <li key={cliente.id}>
                   <button
                     type="button"
@@ -673,7 +683,7 @@ export function NuevaVentaForm({
           {contactoId && (
             <p className="mt-1 text-xs text-green-600">Cliente existente confirmado</p>
           )}
-          {!contactoId && busquedaClienteLista && nombre.trim().length >= 2 && sugerencias.length === 0 && (
+          {!contactoId && nombre.trim().length >= 2 && sugerenciasCliente.length === 0 && (
             <p className="mt-1 text-xs text-gray-400">
               Cliente nuevo — se registrará automáticamente.
             </p>

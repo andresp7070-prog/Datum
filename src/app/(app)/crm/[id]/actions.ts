@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { crearEventoCalendar, eliminarEventoCalendar } from "@/lib/google";
+import { formatoFechaHora, instanteDesdeDatetimeLocal } from "@/lib/fecha";
 import { formatearValorHistorial } from "@/lib/historial";
 
 // Los nombres de la etapa anterior/nueva los manda quien llama (ya los tiene
@@ -112,7 +113,7 @@ export async function agendarSeguimiento(input: {
 
   if (!input.titulo.trim()) return { error: "Escribe un título para el evento." };
 
-  const inicio = new Date(input.fechaInicio);
+  const inicio = instanteDesdeDatetimeLocal(input.fechaInicio);
   if (Number.isNaN(inicio.getTime())) return { error: "Elige una fecha y hora válidas." };
   const fin = new Date(inicio.getTime() + DURACION_SEGUIMIENTO_MINUTOS * 60 * 1000);
   const invitados = input.invitados
@@ -154,7 +155,7 @@ export async function agendarSeguimiento(input: {
     perfil_id: user.id,
     campo: "Seguimiento",
     valor_anterior: null,
-    valor_nuevo: `${input.titulo.trim()} — ${inicio.toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}`,
+    valor_nuevo: `${input.titulo.trim()} — ${formatoFechaHora(inicio, { dateStyle: "medium", timeStyle: "short" })}`,
   });
 
   return { error: null };
@@ -186,7 +187,7 @@ export async function cancelarSeguimiento(eventoId: string): Promise<{ error: st
       contacto_id: evento.contacto_id,
       perfil_id: user.id,
       campo: "Seguimiento",
-      valor_anterior: `${evento.titulo} — ${new Date(evento.fecha).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}`,
+      valor_anterior: `${evento.titulo} — ${formatoFechaHora(evento.fecha, { dateStyle: "medium", timeStyle: "short" })}`,
       valor_nuevo: "Cancelado",
     });
   }

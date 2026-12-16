@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { etiquetaUnidad } from "@/lib/unidades";
+import { formatoFecha } from "@/lib/fecha";
 import { InventarioTabs } from "../inventario-tabs";
 
 type Item = {
@@ -154,7 +155,7 @@ export default async function ProyeccionesInventarioPage() {
                   </td>
                   <td className="p-3 text-gray-700">
                     {compra?.ultima_compra
-                      ? new Date(compra.ultima_compra).toLocaleDateString("es-CO", {
+                      ? formatoFecha(compra.ultima_compra, {
                           day: "numeric",
                           month: "short",
                           year: "numeric",

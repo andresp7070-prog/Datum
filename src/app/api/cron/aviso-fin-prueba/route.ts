@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enviarCorreoFinDePrueba, enviarCorreoPruebaVencida } from "@/lib/email";
+import { ahoraFecha, inicioDelDia, sumarDias } from "@/lib/fecha";
 
 // Dispara Vercel Cron una vez al día (ver vercel.json). Hace dos avisos
 // aparte en la misma corrida, cada uno a su propia ventana de suscripciones
@@ -20,16 +21,16 @@ export async function GET(request: NextRequest) {
 
   const supabase = createAdminClient();
 
-  // Ventana de un día completo, exactamente 3 días adelante de hoy. No se
-  // guarda ningún "ya se mandó" aparte: como fecha_fin_prueba es un
-  // instante fijo por suscripción, cada una solo cae dentro de esta
+  // Ventana de un día completo de Colombia, exactamente 3 días adelante de
+  // hoy. No se guarda ningún "ya se mandó" aparte: como fecha_fin_prueba es
+  // un instante fijo por suscripción, cada una solo cae dentro de esta
   // ventana una vez en toda su vida — correr el cron dos veces el mismo
-  // día es el único caso en que se repetiría.
-  const inicioVentana = new Date();
-  inicioVentana.setUTCDate(inicioVentana.getUTCDate() + 3);
-  inicioVentana.setUTCHours(0, 0, 0, 0);
-  const finVentana = new Date(inicioVentana);
-  finVentana.setUTCDate(finVentana.getUTCDate() + 1);
+  // día es el único caso en que se repetiría. Los días son de Colombia, no
+  // de UTC: con días UTC, una prueba que termina a las 8 p. m. en Colombia
+  // avisaba "3 días" cuando ya solo faltaban 2.
+  const hoy = ahoraFecha();
+  const inicioVentana = new Date(inicioDelDia(sumarDias(hoy, 3)));
+  const finVentana = new Date(inicioDelDia(sumarDias(hoy, 4)));
 
   const { data: suscripciones, error: errorSuscripciones } = await supabase
     .from("suscripciones")
@@ -68,10 +69,8 @@ export async function GET(request: NextRequest) {
   }
 
   // Vencimiento: ventana de hoy (0 días restantes), misma lógica que arriba.
-  const inicioVentanaVencida = new Date();
-  inicioVentanaVencida.setUTCHours(0, 0, 0, 0);
-  const finVentanaVencida = new Date(inicioVentanaVencida);
-  finVentanaVencida.setUTCDate(finVentanaVencida.getUTCDate() + 1);
+  const inicioVentanaVencida = new Date(inicioDelDia(hoy));
+  const finVentanaVencida = new Date(inicioDelDia(sumarDias(hoy, 1)));
 
   const { data: suscripcionesVencidas, error: errorVencidas } = await supabase
     .from("suscripciones")

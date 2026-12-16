@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
 import { requerirModulo } from "@/lib/empresa";
+import { formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
 import { CambiarEtapa } from "./cambiar-etapa";
 import { NuevaInteraccionForm } from "./nueva-interaccion-form";
 import { Estrellas } from "../estrellas";
@@ -308,7 +309,7 @@ export default async function FichaClientePage({
                 <li key={cupon.id} className="flex items-center justify-between py-2 text-sm">
                   <span className="text-gray-500">
                     {cupon.fecha_vencimiento
-                      ? `Vence el ${new Date(cupon.fecha_vencimiento).toLocaleDateString("es-CO")}`
+                      ? `Vence el ${formatoDiaCorto(cupon.fecha_vencimiento)}`
                       : "Sin fecha de vencimiento"}
                   </span>
                   <span className="font-medium text-gray-900">
@@ -328,7 +329,7 @@ export default async function FichaClientePage({
             {compras.map((venta) => (
               <li key={venta.venta_id} className="flex items-center justify-between py-2 text-sm">
                 <span className="text-gray-500">
-                  {new Date(venta.fecha).toLocaleString("es-CO")}
+                  {formatoFechaHora(venta.fecha)}
                 </span>
                 <span className="text-gray-500">
                   {venta.items_distintos} ítem(s), {venta.unidades_totales} unidad(es)
@@ -373,7 +374,7 @@ export default async function FichaClientePage({
               {interacciones.map((interaccion) => (
                 <li key={interaccion.id} className="py-2 text-sm">
                   <p className="text-gray-500">
-                    {new Date(interaccion.fecha).toLocaleDateString("es-CO")} ·{" "}
+                    {formatoDiaCorto(interaccion.fecha)} ·{" "}
                     {etiquetaTipoInteraccion[interaccion.tipo ?? "otro"] ?? interaccion.tipo}
                   </p>
                   <p className="text-gray-900">{interaccion.nota}</p>
@@ -424,7 +425,7 @@ export default async function FichaClientePage({
                   return (
                     <li key={item.id} className="py-2 text-sm">
                       <p className="text-gray-500">
-                        {new Date(item.created_at).toLocaleString("es-CO", {
+                        {formatoFechaHora(item.created_at, {
                           dateStyle: "medium",
                           timeStyle: "short",
                         })}

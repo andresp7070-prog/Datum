@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { GraficoBarras, type Barra } from "@/app/(app)/insights/graficos";
 import { VariacionBadge } from "@/app/(app)/insights/variacion";
 import { calcularRango, type Periodo } from "@/lib/periodos";
+import { inicioDelDia, sumarDias } from "@/lib/fecha";
 import { FiltroPeriodo } from "./filtro-periodo";
 
 function formatoMoneda(valor: number) {
@@ -17,12 +18,6 @@ function nombreMes(mes: string) {
     month: "short",
     year: "2-digit",
   });
-}
-
-function sumarDiasIso(fecha: string, dias: number) {
-  const d = new Date(`${fecha}T00:00:00`);
-  d.setDate(d.getDate() + dias);
-  return d.toISOString().slice(0, 10);
 }
 
 async function ContenidoPanelDatum({
@@ -39,8 +34,8 @@ async function ContenidoPanelDatum({
   let leadsQuery = supabase.from("datum_leads").select("id, etapa_id");
   if (rango) {
     leadsQuery = leadsQuery
-      .gte("created_at", `${rango.desde}T00:00:00`)
-      .lt("created_at", `${sumarDiasIso(rango.hasta, 1)}T00:00:00`);
+      .gte("created_at", inicioDelDia(rango.desde))
+      .lt("created_at", inicioDelDia(sumarDias(rango.hasta, 1)));
   }
 
   let movimientosQuery = supabase.from("datum_movimientos").select("tipo, categoria, monto, fecha");
@@ -144,8 +139,8 @@ async function ContenidoPanelDatum({
       supabase
         .from("datum_leads")
         .select("id")
-        .gte("created_at", `${rango.desdeAnterior}T00:00:00`)
-        .lt("created_at", `${sumarDiasIso(rango.hastaAnterior, 1)}T00:00:00`),
+        .gte("created_at", inicioDelDia(rango.desdeAnterior))
+        .lt("created_at", inicioDelDia(sumarDias(rango.hastaAnterior, 1))),
       supabase
         .from("datum_movimientos")
         .select("tipo, monto")

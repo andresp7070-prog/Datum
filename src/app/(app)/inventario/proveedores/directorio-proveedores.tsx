@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { etiquetaFrecuenciaPago } from "@/lib/proveedores";
+import { formatoFecha } from "@/lib/fecha";
 
 type Proveedor = {
   id: string;
@@ -23,8 +24,8 @@ function formatoMoneda(valor: number) {
   return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
 }
 
-function formatoFecha(fechaIso: string) {
-  return new Date(fechaIso).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
+function formatoFechaCorta(fechaIso: string) {
+  return formatoFecha(fechaIso, { day: "numeric", month: "short", year: "numeric" });
 }
 
 function TarjetaProveedor({
@@ -64,7 +65,7 @@ function TarjetaProveedor({
           <div>
             <p className="text-xs text-gray-400">Última compra</p>
             <p className="font-medium text-gray-900">
-              {resumen?.ultima_compra ? formatoFecha(resumen.ultima_compra) : "Sin compras todavía"}
+              {resumen?.ultima_compra ? formatoFechaCorta(resumen.ultima_compra) : "Sin compras todavía"}
             </p>
           </div>
           <div>

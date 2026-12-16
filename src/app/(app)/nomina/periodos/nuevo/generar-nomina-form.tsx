@@ -3,28 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { ahoraFecha, primerDiaDelMes, ultimoDiaDelMes } from "@/lib/fecha";
 import { generarPeriodoNomina } from "../../actions";
-
-function primerDiaDelMes() {
-  const hoy = new Date();
-  return new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().slice(0, 10);
-}
-
-function ultimoDiaDelMes() {
-  const hoy = new Date();
-  return new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).toISOString().slice(0, 10);
-}
-
-function hoyIso() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export function GenerarNominaForm() {
   const router = useRouter();
 
-  const [fechaInicio, setFechaInicio] = useState(primerDiaDelMes());
-  const [fechaFin, setFechaFin] = useState(ultimoDiaDelMes());
-  const [fechaPago, setFechaPago] = useState(hoyIso());
+  const [fechaInicio, setFechaInicio] = useState(primerDiaDelMes(ahoraFecha()));
+  const [fechaFin, setFechaFin] = useState(ultimoDiaDelMes(ahoraFecha()));
+  const [fechaPago, setFechaPago] = useState(ahoraFecha());
 
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
+import { ahoraFecha, diferenciaEnDias, formatoDiaCorto } from "@/lib/fecha";
 import { AgregarAbonoForm } from "./agregar-abono-form";
 
 export default async function ApartadoPage({
@@ -40,10 +41,7 @@ export default async function ApartadoPage({
 
   const restante = apartado.monto_total - apartado.monto_abonado;
 
-  const hoy = new Date().toISOString().slice(0, 10);
-  const dias = Math.ceil(
-    (new Date(apartado.fecha_limite).getTime() - new Date(hoy).getTime()) / (1000 * 60 * 60 * 24),
-  );
+  const dias = diferenciaEnDias(ahoraFecha(), apartado.fecha_limite);
 
   const etiquetaEstado: Record<string, string> = {
     activo: "Activo",
@@ -89,8 +87,8 @@ export default async function ApartadoPage({
 
         {apartado.estado === "activo" && (
           <p className="mt-3 text-xs text-gray-400">
-            Apartado el {new Date(apartado.fecha).toLocaleDateString("es-CO")} — plazo hasta el{" "}
-            {new Date(apartado.fecha_limite).toLocaleDateString("es-CO")}
+            Apartado el {formatoDiaCorto(apartado.fecha)} — plazo hasta el{" "}
+            {formatoDiaCorto(apartado.fecha_limite)}
             {dias >= 0 ? ` (quedan ${dias} día(s))` : ` (venció hace ${Math.abs(dias)} día(s))`}
           </p>
         )}
@@ -125,7 +123,7 @@ export default async function ApartadoPage({
             {abonos.map((abono) => (
               <li key={abono.id} className="flex items-center justify-between py-2 text-sm">
                 <span className="text-gray-500">
-                  {new Date(abono.fecha).toLocaleDateString("es-CO")}
+                  {formatoDiaCorto(abono.fecha)}
                 </span>
                 <span className="font-medium text-gray-900">{formatoMoneda(abono.monto)}</span>
               </li>

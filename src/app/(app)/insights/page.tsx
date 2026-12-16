@@ -6,6 +6,14 @@ import { obtenerContextoPunto } from "@/lib/puntos";
 import { primeraMayuscula } from "@/lib/texto";
 import { calcularRango, type Periodo } from "@/lib/periodos";
 import {
+  formatoDia,
+  formatoMes,
+  inicioDelDia,
+  primerDiaDelMes,
+  sumarDias,
+  ultimoDiaDelMes,
+} from "@/lib/fecha";
+import {
   GraficoBarras,
   GraficoBarrasHorizontal,
   GraficoBarrasAgrupadas,
@@ -84,13 +92,7 @@ function formatoMonedaCorta(valor: number) {
 }
 
 function etiquetaMesCorta(mes: string) {
-  return primeraMayuscula(new Date(mes).toLocaleDateString("es-CO", { month: "short" }));
-}
-
-function sumarDiasIso(fecha: string, dias: number) {
-  const d = new Date(`${fecha}T00:00:00`);
-  d.setDate(d.getDate() + dias);
-  return d.toISOString().slice(0, 10);
+  return primeraMayuscula(formatoMes(mes, { month: "short" }));
 }
 
 // Colombia no tiene horario de verano — el desfase con UTC siempre es -5.
@@ -296,20 +298,6 @@ async function ContenidoInsights({
     return `?${params.toString()}`;
   }
 
-  // Supabase devuelve "mes" como marca de tiempo completa (ej.
-  // "2026-05-01T00:00:00+00:00"), no solo la fecha — hay que quedarse con
-  // los primeros 10 caracteres antes de construir un Date con esto, si no
-  // "T00:00:00" quedaba pegado dos veces y rompía el cálculo.
-  function primerDiaDelMes(mesIso: string) {
-    return mesIso.slice(0, 10);
-  }
-
-  function ultimoDiaDelMes(mesIso: string) {
-    const d = new Date(`${mesIso.slice(0, 10)}T00:00:00`);
-    const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0);
-    return ultimo.toISOString().slice(0, 10);
-  }
-
   const supabase = await createClient();
   const {
     data: { user },
@@ -394,7 +382,7 @@ async function ContenidoInsights({
       .select("monto, unidades_totales, fecha")
       .eq("empresa_id", empresaId);
     if (desde && hasta) {
-      q = q.gte("fecha", `${desde}T00:00:00`).lt("fecha", `${sumarDiasIso(hasta, 1)}T00:00:00`);
+      q = q.gte("fecha", inicioDelDia(desde)).lt("fecha", inicioDelDia(sumarDias(hasta, 1)));
     }
     const { data } = await q;
     const filas = data ?? [];
@@ -484,8 +472,8 @@ async function ContenidoInsights({
       )
       .eq("ventas.empresa_id", empresaId)
       .eq("ventas.anulada", false)
-      .gte("ventas.fecha", `${desdeAmplio}T00:00:00`)
-      .lt("ventas.fecha", `${sumarDiasIso(hastaAmplio, 1)}T00:00:00`);
+      .gte("ventas.fecha", inicioDelDia(desdeAmplio))
+      .lt("ventas.fecha", inicioDelDia(sumarDias(hastaAmplio, 1)));
 
     if (productoFiltro) query = query.eq("item_id", productoFiltro);
     if (puntoVentaFiltro) query = query.eq("ventas.punto_venta_id", puntoVentaFiltro);
@@ -675,12 +663,16 @@ async function ContenidoInsights({
       textoA: formatoMonedaCorta(f.ingresos_por_ventas),
       valorB: f.utilidad_neta,
       textoB: formatoMonedaCorta(f.utilidad_neta),
-      enlace: enlaceConFiltro({ periodo: "personalizado", desde: primerDiaDelMes(f.mes), hasta: ultimoDiaDelMes(f.mes) }),
+      enlace: enlaceConFiltro({
+        periodo: "personalizado",
+        desde: primerDiaDelMes(f.mes.slice(0, 10)),
+        hasta: ultimoDiaDelMes(f.mes.slice(0, 10)),
+      }),
     }));
 
   const ventasPorDiaOrdenadas = [...ventasPorDia].sort((a, b) => a.dia.localeCompare(b.dia));
   const puntosVentasPorDia: PuntoLinea[] = ventasPorDiaOrdenadas.map((f, i) => ({
-    etiqueta: new Date(f.dia).toLocaleDateString("es-CO", { day: "2-digit", month: "2-digit" }),
+    etiqueta: formatoDia(f.dia, { day: "2-digit", month: "2-digit" }),
     valor: f.total_vendido,
     textoValor: formatoMonedaCorta(f.total_vendido),
     mostrarEtiqueta: i % Math.max(1, Math.ceil(ventasPorDiaOrdenadas.length / 10)) === 0,

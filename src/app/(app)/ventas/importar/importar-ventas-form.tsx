@@ -27,6 +27,15 @@ function formatoMoneda(valor: number) {
   return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
 }
 
+// Una fecha sola se guarda a mediodía de Colombia; una fecha con hora pero sin
+// zona se toma como hora de Colombia (igual que lo que se escribe en Agregar
+// venta) — sin esto, la base de datos la leía como UTC.
+function fechaConZonaDeColombia(cruda: string) {
+  if (!cruda) return cruda;
+  if (!cruda.includes("T")) return `${cruda}T12:00:00-05:00`;
+  return /(Z|[+-]\d{2}:?\d{2})$/i.test(cruda) ? cruda : `${cruda}-05:00`;
+}
+
 export function ImportarVentasForm({ nombresProductos }: { nombresProductos: string[] }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -85,7 +94,7 @@ export function ImportarVentasForm({ nombresProductos }: { nombresProductos: str
           const fechaCruda = (fila[indice.fecha] ?? "").trim();
           const costoCrudo = (fila[indice.costo_unitario] ?? "").trim();
           return {
-            fecha: fechaCruda && !fechaCruda.includes("T") ? `${fechaCruda}T12:00:00` : fechaCruda,
+            fecha: fechaConZonaDeColombia(fechaCruda),
             clienteNombre: (fila[indice.cliente_nombre] ?? "").trim(),
             clienteTelefono: (fila[indice.cliente_telefono] ?? "").trim(),
             clienteEmail: (fila[indice.cliente_email] ?? "").trim(),

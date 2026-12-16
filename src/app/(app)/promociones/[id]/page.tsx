@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
+import { ahoraFecha } from "@/lib/fecha";
 
 type Promocion = {
   id: string;
@@ -39,7 +40,7 @@ function formatoMoneda(valor: number) {
 
 function estadoPromocion(p: Promocion) {
   if (!p.activo) return { etiqueta: "Desactivada", clase: "text-gray-400" };
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = ahoraFecha();
   if (hoy < p.fecha_inicio) return { etiqueta: "Programada", clase: "text-amber-600" };
   if (hoy > p.fecha_fin) return { etiqueta: "Finalizada", clase: "text-gray-400" };
   return { etiqueta: "Activa ahora", clase: "text-green-700" };

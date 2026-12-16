@@ -4,11 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CampoMoneda } from "@/components/campo-moneda";
+import { ahoraFecha } from "@/lib/fecha";
 import { crearEmpleado } from "../actions";
-
-function hoyIso() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export function NuevoEmpleadoForm() {
   const router = useRouter();
@@ -18,7 +15,7 @@ export function NuevoEmpleadoForm() {
   const [cargo, setCargo] = useState("");
   const [correo, setCorreo] = useState("");
   const [salarioBase, setSalarioBase] = useState("");
-  const [fechaIngreso, setFechaIngreso] = useState(hoyIso());
+  const [fechaIngreso, setFechaIngreso] = useState(ahoraFecha());
   const [tipoContrato, setTipoContrato] = useState("indefinido");
 
   const [guardando, setGuardando] = useState(false);

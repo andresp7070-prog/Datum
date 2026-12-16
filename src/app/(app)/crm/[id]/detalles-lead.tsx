@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatoFecha } from "@/lib/fecha";
 import { PrioridadSelector } from "../prioridad";
 import { ResponsableSelector } from "../responsable-selector";
 import { MultiSelector } from "../multi-selector";
@@ -150,7 +151,7 @@ export function DetallesLead({
 
         <div className="flex items-center justify-between gap-3">
           <span className="text-gray-400">Fecha de lead</span>
-          <span className="text-gray-700">{new Date(fechaLead).toLocaleDateString("es-CO")}</span>
+          <span className="text-gray-700">{formatoFecha(fechaLead)}</span>
         </div>
 
         {itemsDisponibles && (

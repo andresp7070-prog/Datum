@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { sinTildes } from "@/lib/texto";
+import { formatoFecha } from "@/lib/fecha";
 
 const NOMBRE_MODULO: Record<string, string> = {
   ventas: "Ventas",
@@ -90,7 +91,7 @@ export function BuscadorEmpresas({ empresas }: { empresas: Empresa[] }) {
                     {empresa.monto_mensual ? formatoMoneda(Number(empresa.monto_mensual)) : "—"}
                   </td>
                   <td className="px-2 py-2 text-gray-500">
-                    {new Date(empresa.created_at).toLocaleDateString("es-CO")}
+                    {formatoFecha(empresa.created_at)}
                   </td>
                   <td className="px-2 py-2">
                     <span

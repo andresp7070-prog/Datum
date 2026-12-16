@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatoFechaHora } from "@/lib/fecha";
 import {
   buscarVentaParaDevolucion,
   registrarDevolucion,
@@ -171,7 +172,7 @@ export function NuevaDevolucionForm({
     <div className="max-w-2xl">
       <h1 className="mb-1 text-lg font-semibold text-gray-900">Nueva devolución</h1>
       <p className="mb-6 text-sm text-gray-500">
-        Venta #{venta.numeroVenta ?? "—"} · {new Date(venta.fecha).toLocaleString("es-CO")} ·{" "}
+        Venta #{venta.numeroVenta ?? "—"} · {formatoFechaHora(venta.fecha)} ·{" "}
         {venta.clienteNombre ?? "Cliente sin nombre"} · {formatoMoneda(venta.monto)}
       </p>
 

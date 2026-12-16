@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requerirAdmin } from "@/lib/empresa";
 import { createClient } from "@/lib/supabase/server";
+import { ahoraFecha, primerDiaDelMes, ultimoDiaDelMes } from "@/lib/fecha";
 import { SelectorRangoFinanzas } from "./selector-rango";
 import { PagoRapidoDeuda } from "./pago-rapido-deuda";
 
@@ -28,17 +29,6 @@ function formatoMoneda(valor: number | null | undefined) {
   return (valor ?? 0).toLocaleString("es-CO", { style: "currency", currency: "COP" });
 }
 
-function primerDiaMesActualIso() {
-  const hoy = new Date();
-  return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-01`;
-}
-
-function ultimoDiaMesActualIso() {
-  const hoy = new Date();
-  const ultimo = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
-  return `${ultimo.getFullYear()}-${String(ultimo.getMonth() + 1).padStart(2, "0")}-${String(ultimo.getDate()).padStart(2, "0")}`;
-}
-
 function formatoFechaCorta(fechaIso: string) {
   return new Date(`${fechaIso}T00:00:00`).toLocaleDateString("es-CO", {
     day: "numeric",
@@ -54,8 +44,8 @@ export default async function FinanzasDatumPage({
 }) {
   await requerirAdmin();
   const { desde: desdeParam, hasta: hastaParam } = await searchParams;
-  const desde = desdeParam || primerDiaMesActualIso();
-  const hasta = hastaParam || ultimoDiaMesActualIso();
+  const desde = desdeParam || primerDiaDelMes(ahoraFecha());
+  const hasta = hastaParam || ultimoDiaDelMes(ahoraFecha());
 
   const supabase = await createClient();
 

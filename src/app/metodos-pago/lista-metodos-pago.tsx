@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { marcarPredeterminado, borrarMetodo } from "./actions";
 import { LogoTarjeta } from "@/components/logo-tarjeta";
+import { formatoFecha } from "@/lib/fecha";
 
 type Metodo = {
   id: string;
@@ -22,7 +23,7 @@ function etiquetaTarjeta(m: Metodo): string {
   if (m.metodo_ultimos_digitos) {
     return nombre ? `${nombre} •••• ${m.metodo_ultimos_digitos}` : `•••• ${m.metodo_ultimos_digitos}`;
   }
-  return `Tarjeta guardada el ${new Date(m.creado_en).toLocaleDateString("es-CO")}`;
+  return `Tarjeta guardada el ${formatoFecha(m.creado_en)}`;
 }
 
 export function ListaMetodosPago({ metodos }: { metodos: Metodo[] }) {

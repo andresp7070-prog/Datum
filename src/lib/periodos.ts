@@ -1,3 +1,13 @@
+import {
+  ahoraFecha,
+  diasEntre,
+  primerDiaDelAnio,
+  primerDiaDelMes,
+  sumarDias,
+  ultimoDiaDelAnio,
+  ultimoDiaDelMes,
+} from "./fecha";
+
 export type Periodo =
   | "todo"
   | "7d"
@@ -16,27 +26,9 @@ export type RangoFechas = {
   etiqueta: string;
 };
 
-function formatoFecha(d: Date) {
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function sumarDias(fecha: string, dias: number) {
-  const d = new Date(`${fecha}T00:00:00`);
-  d.setDate(d.getDate() + dias);
-  return formatoFecha(d);
-}
-
-function diasEntre(desde: string, hasta: string) {
-  const a = new Date(`${desde}T00:00:00`);
-  const b = new Date(`${hasta}T00:00:00`);
-  return Math.round((b.getTime() - a.getTime()) / 86400000) + 1;
-}
-
 // Calcula el rango del período elegido y, de una vez, el rango del período
 // inmediatamente anterior (misma duración) para poder comparar variación.
+// "Hoy" es el de Colombia, no el del servidor (UTC).
 export function calcularRango(
   periodo: Periodo,
   desdeParam?: string,
@@ -44,8 +36,7 @@ export function calcularRango(
 ): RangoFechas | null {
   if (periodo === "todo") return null;
 
-  const hoy = new Date();
-  const hoyStr = formatoFecha(hoy);
+  const hoyStr = ahoraFecha();
 
   if (periodo === "personalizado") {
     if (!desdeParam || !hastaParam) return null;
@@ -72,36 +63,33 @@ export function calcularRango(
   }
 
   if (periodo === "este_mes") {
-    const desde = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-01`;
-    const desdeAnterior = formatoFecha(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1));
+    const desde = primerDiaDelMes(hoyStr);
     return {
       desde,
       hasta: hoyStr,
-      desdeAnterior,
+      desdeAnterior: primerDiaDelMes(hoyStr, -1),
       hastaAnterior: sumarDias(desde, -1),
       etiqueta: "Este mes",
     };
   }
 
   if (periodo === "mes_anterior") {
-    const desde = formatoFecha(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1));
-    const hasta = formatoFecha(new Date(hoy.getFullYear(), hoy.getMonth(), 0));
+    const desde = primerDiaDelMes(hoyStr, -1);
     return {
       desde,
-      hasta,
-      desdeAnterior: formatoFecha(new Date(hoy.getFullYear(), hoy.getMonth() - 2, 1)),
+      hasta: ultimoDiaDelMes(hoyStr, -1),
+      desdeAnterior: primerDiaDelMes(hoyStr, -2),
       hastaAnterior: sumarDias(desde, -1),
       etiqueta: "Mes anterior",
     };
   }
 
   if (periodo === "este_anio") {
-    const desde = `${hoy.getFullYear()}-01-01`;
     return {
-      desde,
+      desde: primerDiaDelAnio(hoyStr),
       hasta: hoyStr,
-      desdeAnterior: `${hoy.getFullYear() - 1}-01-01`,
-      hastaAnterior: `${hoy.getFullYear() - 1}-12-31`,
+      desdeAnterior: primerDiaDelAnio(hoyStr, -1),
+      hastaAnterior: ultimoDiaDelAnio(hoyStr, -1),
       etiqueta: "Este año",
     };
   }

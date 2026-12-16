@@ -55,7 +55,7 @@ function formatoMoneda(valor: number) {
 
 function estaVencido(pasivo: Pasivo) {
   if (pasivo.estado !== "pendiente" || !pasivo.fecha_vencimiento) return false;
-  return new Date(pasivo.fecha_vencimiento) < new Date(new Date().toDateString());
+  return pasivo.fecha_vencimiento < ahoraFecha();
 }
 
 function FilaPasivo({ pasivo, pagos }: { pasivo: Pasivo; pagos: Pago[] }) {

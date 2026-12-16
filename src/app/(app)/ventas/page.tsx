@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { obtenerContextoPunto } from "@/lib/puntos";
+import { ahoraFecha, diaDeColombia, formatoFechaHora } from "@/lib/fecha";
 import { VentasTabs } from "./ventas-tabs";
 import { DescargarCsv } from "@/components/descargar-csv";
 import { BotonAnularNotaCredito } from "./boton-anular-nota-credito";
@@ -129,22 +130,19 @@ export default async function VentasPage({
 
   const ventas = (data ?? []) as unknown as Venta[];
 
-  const diaColombia = (fechaIso: string) =>
-    new Date(fechaIso).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
-
-  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const hoy = ahoraFecha();
 
   // Una venta anulada (nota crédito) no cuenta en ninguna de estas cifras —
   // esa plata ya no entró de verdad — pero sigue viéndose en la lista de
   // abajo, marcada "Factura anulada", para no perder el rastro.
-  const ventasHoy = ventas.filter((venta) => diaColombia(venta.fecha) === hoy && !venta.anulada);
+  const ventasHoy = ventas.filter((venta) => diaDeColombia(venta.fecha) === hoy && !venta.anulada);
   const totalVentasHoy = ventasHoy.length;
   const totalVendidoHoy = ventasHoy.reduce((suma, venta) => suma + Number(venta.monto), 0);
 
   const vendidoPorDia: Record<string, number> = {};
   for (const venta of ventas) {
     if (venta.anulada) continue;
-    const dia = diaColombia(venta.fecha);
+    const dia = diaDeColombia(venta.fecha);
     vendidoPorDia[dia] = (vendidoPorDia[dia] ?? 0) + Number(venta.monto);
   }
   const diasAnteriores = Object.entries(vendidoPorDia).filter(([dia]) => dia !== hoy);
@@ -159,7 +157,7 @@ export default async function VentasPage({
       : null;
 
   const filasCsv = ventas.map((venta) => ({
-    fecha: new Date(venta.fecha).toLocaleString("es-CO"),
+    fecha: formatoFechaHora(venta.fecha),
     cliente: venta.cliente_nombre ?? "",
     monto: Number(venta.monto),
     metodo_pago: venta.metodo_pago ? (etiquetaMetodoPago[venta.metodo_pago] ?? venta.metodo_pago) : "",
@@ -279,7 +277,7 @@ export default async function VentasPage({
                       <span className="ml-2 font-normal text-gray-400">#{venta.numero_venta}</span>
                     )}
                   </p>
-                  <p className="text-xs text-gray-400">{new Date(venta.fecha).toLocaleString("es-CO")}</p>
+                  <p className="text-xs text-gray-400">{formatoFechaHora(venta.fecha)}</p>
                   <p className="mt-1 text-xs text-gray-500">{productos || "Sin productos"}</p>
                 </div>
                 <div className="text-right">

@@ -2,11 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { ahoraFecha } from "@/lib/fecha";
 import { registrarDotacion } from "./actions";
-
-function hoy() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export function DarDotacion({
   itemId,
@@ -23,7 +20,7 @@ export function DarDotacion({
   const [abierto, setAbierto] = useState(false);
   const [cantidad, setCantidad] = useState("");
   const [empleadoId, setEmpleadoId] = useState("");
-  const [fecha, setFecha] = useState(hoy);
+  const [fecha, setFecha] = useState(ahoraFecha());
   const [nota, setNota] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +61,7 @@ export function DarDotacion({
       setAbierto(false);
       setCantidad("");
       setEmpleadoId("");
-      setFecha(hoy());
+      setFecha(ahoraFecha());
       setNota("");
       router.refresh();
     } finally {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ahoraFecha, ahoraHora } from "@/lib/fecha";
+import { ahoraFecha, ahoraHora, instanteDeColombia } from "@/lib/fecha";
 import { sinTildes } from "@/lib/texto";
 import { etiquetaUnidad } from "@/lib/unidades";
 import { EntradaMoneda } from "@/components/campo-moneda";
@@ -513,7 +513,7 @@ export function NuevaVentaForm({
     }
 
     try {
-      const fechaHora = new Date(`${fecha}T${hora}:00`).toISOString();
+      const fechaHora = instanteDeColombia(fecha, hora).toISOString();
       const resultado = await guardarVenta({
         contactoId,
         clienteNombre: nombre.trim(),

@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { formatoDiaCorto } from "@/lib/fecha";
+import { formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
 import { VentasTabs } from "../ventas-tabs";
 import { ResolverDevolucionForm } from "./resolver-devolucion-form";
 
@@ -181,7 +181,7 @@ export default async function DevolucionesPage() {
                         : ""}
                     </p>
                     <p className="text-xs text-gray-400">
-                      {new Date(devolucion.fecha).toLocaleString("es-CO")}
+                      {formatoFechaHora(devolucion.fecha)}
                       {devolucion.ventas &&
                         ` · Total de la venta: ${formatoMoneda(Number(devolucion.ventas.monto))}`}
                     </p>

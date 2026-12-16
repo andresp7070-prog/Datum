@@ -2,6 +2,13 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { obtenerContextoPunto } from "@/lib/puntos";
+import {
+  ahoraFecha,
+  inicioDelDia,
+  primerDiaDelMes,
+  sumarDias,
+  ultimoDiaDelMes,
+} from "@/lib/fecha";
 import { PygTabs } from "./pyg-tabs";
 import { SelectorRangoPyg } from "./selector-rango";
 import { PagoRapidoDeuda } from "./pago-rapido-deuda";
@@ -39,23 +46,6 @@ function formatoMoneda(valor: number | null | undefined) {
   return (valor ?? 0).toLocaleString("es-CO", { style: "currency", currency: "COP" });
 }
 
-function primerDiaMesActualIso() {
-  const hoy = new Date();
-  return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-01`;
-}
-
-function ultimoDiaMesActualIso() {
-  const hoy = new Date();
-  const ultimo = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
-  return `${ultimo.getFullYear()}-${String(ultimo.getMonth() + 1).padStart(2, "0")}-${String(ultimo.getDate()).padStart(2, "0")}`;
-}
-
-function sumarUnDiaIso(fechaIso: string) {
-  const d = new Date(`${fechaIso}T00:00:00`);
-  d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
-
 function formatoFechaCorta(fechaIso: string) {
   return new Date(`${fechaIso}T00:00:00`).toLocaleDateString("es-CO", {
     day: "numeric",
@@ -70,8 +60,8 @@ export default async function PygPage({
   searchParams: Promise<{ desde?: string; hasta?: string }>;
 }) {
   const { desde: desdeParam, hasta: hastaParam } = await searchParams;
-  const desde = desdeParam || primerDiaMesActualIso();
-  const hasta = hastaParam || ultimoDiaMesActualIso();
+  const desde = desdeParam || primerDiaDelMes(ahoraFecha());
+  const hasta = hastaParam || ultimoDiaDelMes(ahoraFecha());
 
   const supabase = await createClient();
   const {
@@ -114,8 +104,8 @@ export default async function PygPage({
     .select("monto")
     .eq("empresa_id", perfil.empresa_id)
     .eq("anulada", false)
-    .gte("fecha", `${desde}T00:00:00`)
-    .lt("fecha", `${sumarUnDiaIso(hasta)}T00:00:00`);
+    .gte("fecha", inicioDelDia(desde))
+    .lt("fecha", inicioDelDia(sumarDias(hasta, 1)));
 
   if (puntoSeleccionado) ventasQuery = ventasQuery.eq("punto_venta_id", puntoSeleccionado);
 
@@ -124,8 +114,8 @@ export default async function PygPage({
     .select("cantidad, costo_unitario, ventas!inner ( fecha, empresa_id, punto_venta_id, anulada )")
     .eq("ventas.empresa_id", perfil.empresa_id)
     .eq("ventas.anulada", false)
-    .gte("ventas.fecha", `${desde}T00:00:00`)
-    .lt("ventas.fecha", `${sumarUnDiaIso(hasta)}T00:00:00`);
+    .gte("ventas.fecha", inicioDelDia(desde))
+    .lt("ventas.fecha", inicioDelDia(sumarDias(hasta, 1)));
 
   if (puntoSeleccionado) itemsQuery = itemsQuery.eq("ventas.punto_venta_id", puntoSeleccionado);
 

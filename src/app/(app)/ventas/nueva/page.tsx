@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { calcularDiasRestantes } from "@/lib/inventario";
 import { obtenerContextoPunto } from "@/lib/puntos";
+import { ahoraFecha } from "@/lib/fecha";
 import { NuevaVentaForm } from "./nueva-venta-form";
 
 export default async function NuevaVentaPage() {
@@ -118,7 +119,7 @@ export default async function NuevaVentaPage() {
 
   if (puntoSeleccionado) itemsQuery = itemsQuery.eq("punto_venta_id", puntoSeleccionado);
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = ahoraFecha();
   let promocionesQuery = supabase
     .from("promociones")
     .select(

@@ -2,18 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-
-function primerDiaMes(fecha: Date) {
-  return new Date(fecha.getFullYear(), fecha.getMonth(), 1);
-}
-
-function ultimoDiaMes(fecha: Date) {
-  return new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0);
-}
-
-function aIso(fecha: Date) {
-  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}`;
-}
+import {
+  ahoraFecha,
+  primerDiaDelAnio,
+  primerDiaDelMes,
+  ultimoDiaDelAnio,
+  ultimoDiaDelMes,
+} from "@/lib/fecha";
 
 export function SelectorRangoFinanzas({ desde, hasta }: { desde: string; hasta: string }) {
   const router = useRouter();
@@ -30,30 +25,26 @@ export function SelectorRangoFinanzas({ desde, hasta }: { desde: string; hasta: 
   }
 
   function limpiar() {
-    const dIso = aIso(primerDiaMes(new Date()));
-    const hIso = aIso(ultimoDiaMes(new Date()));
-    setDesdeInput(dIso);
-    setHastaInput(hIso);
+    const hoy = ahoraFecha();
+    setDesdeInput(primerDiaDelMes(hoy));
+    setHastaInput(ultimoDiaDelMes(hoy));
     router.push("/admin/finanzas");
   }
 
   function preset(tipo: "este_mes" | "mes_anterior" | "este_anio") {
-    const hoy = new Date();
-    let d: Date;
-    let h: Date;
+    const hoy = ahoraFecha();
+    let dIso: string;
+    let hIso: string;
     if (tipo === "este_mes") {
-      d = primerDiaMes(hoy);
-      h = ultimoDiaMes(hoy);
+      dIso = primerDiaDelMes(hoy);
+      hIso = ultimoDiaDelMes(hoy);
     } else if (tipo === "mes_anterior") {
-      const mesAnterior = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
-      d = primerDiaMes(mesAnterior);
-      h = ultimoDiaMes(mesAnterior);
+      dIso = primerDiaDelMes(hoy, -1);
+      hIso = ultimoDiaDelMes(hoy, -1);
     } else {
-      d = new Date(hoy.getFullYear(), 0, 1);
-      h = new Date(hoy.getFullYear(), 11, 31);
+      dIso = primerDiaDelAnio(hoy);
+      hIso = ultimoDiaDelAnio(hoy);
     }
-    const dIso = aIso(d);
-    const hIso = aIso(h);
     setDesdeInput(dIso);
     setHastaInput(hIso);
     ir(dIso, hIso);

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requerirAdmin } from "@/lib/empresa";
 import { createClient } from "@/lib/supabase/server";
+import { formatoFechaHora } from "@/lib/fecha";
 import { CambiarEtapa } from "./cambiar-etapa";
 import { NuevaInteraccionForm } from "./nueva-interaccion-form";
 import { Estrellas } from "@/app/(app)/crm/estrellas";
@@ -230,7 +231,7 @@ export default async function FichaLeadPage({
                   return (
                     <li key={item.id} className="py-2 text-sm">
                       <p className="text-gray-500">
-                        {new Date(item.created_at).toLocaleString("es-CO", {
+                        {formatoFechaHora(item.created_at, {
                           dateStyle: "medium",
                           timeStyle: "short",
                         })}

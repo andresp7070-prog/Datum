@@ -2,6 +2,13 @@ import { createClient } from "@/lib/supabase/server";
 import { GraficoBarras, type Barra } from "./graficos";
 import { VariacionBadge } from "./variacion";
 import type { RangoFechas } from "@/lib/periodos";
+import {
+  ahoraFecha,
+  diaDeColombia,
+  inicioDelDia,
+  primerDiaDelMes,
+  sumarDias,
+} from "@/lib/fecha";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 function formatoMonedaCorta(valor: number) {
@@ -13,25 +20,14 @@ function formatoMonedaCorta(valor: number) {
   });
 }
 
-function sumarDiasIso(fecha: string, dias: number) {
-  const d = new Date(`${fecha}T00:00:00`);
-  d.setDate(d.getDate() + dias);
-  return d.toISOString().slice(0, 10);
-}
-
-function primerDiaDelMesActual() {
-  const hoy = new Date();
-  return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-01`;
-}
-
 async function calcularResumenCrm(supabase: SupabaseClient, empresaId: string, desde: string, hasta: string) {
   const { data } = await supabase
     .from("vista_resumen_ventas")
     .select("contacto_id, monto, unidades_totales")
     .eq("empresa_id", empresaId)
     .not("contacto_id", "is", null)
-    .gte("fecha", `${desde}T00:00:00`)
-    .lt("fecha", `${sumarDiasIso(hasta, 1)}T00:00:00`);
+    .gte("fecha", inicioDelDia(desde))
+    .lt("fecha", inicioDelDia(sumarDias(hasta, 1)));
 
   const filas = data ?? [];
   const contactoIds = Array.from(new Set(filas.map((f) => f.contacto_id as string)));
@@ -67,8 +63,8 @@ export async function SeccionCrmVentas({
   // implícito solo para esta sección. La comparativa con el período
   // anterior solo se calcula (y se muestra) cuando sí hay un filtro
   // explícito, igual que el resto de Panel de control.
-  const desde = rango?.desde ?? primerDiaDelMesActual();
-  const hasta = rango?.hasta ?? new Date().toISOString().slice(0, 10);
+  const desde = rango?.desde ?? primerDiaDelMes(ahoraFecha());
+  const hasta = rango?.hasta ?? ahoraFecha();
 
   const [actual, anterior] = await Promise.all([
     calcularResumenCrm(supabase, empresaId, desde, hasta),
@@ -90,7 +86,7 @@ export async function SeccionCrmVentas({
       if (!perfil.primera_compra) continue;
       // Si la primera compra de siempre de este cliente cae dentro del
       // período, es un cliente nuevo; si fue antes, ya era recurrente.
-      const primeraCompraIso = new Date(perfil.primera_compra).toISOString().slice(0, 10);
+      const primeraCompraIso = diaDeColombia(perfil.primera_compra);
       if (primeraCompraIso >= desde) nuevos += 1;
       else recurrentes += 1;
     }

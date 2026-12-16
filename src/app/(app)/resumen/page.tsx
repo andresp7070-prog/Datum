@@ -6,16 +6,13 @@ import { obtenerContextoPunto } from "@/lib/puntos";
 import { primeraMayuscula } from "@/lib/texto";
 import { firmarFotoUrl } from "@/lib/fotos";
 import { calcularDiasRestantes } from "@/lib/inventario";
+import { ahoraFecha, diaDeColombia } from "@/lib/fecha";
 import { LogoEmpresa } from "./logo-empresa";
 
 const UMBRAL_DIAS_POR_AGOTARSE = 7;
 
 function formatoMoneda(valor: number) {
   return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
-}
-
-function diaColombia(fechaIso: string) {
-  return new Date(fechaIso).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
 }
 
 export default async function ResumenPage() {
@@ -50,7 +47,7 @@ export default async function ResumenPage() {
     perfil.punto_venta_id,
   );
 
-  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const hoy = ahoraFecha();
   const mesActual = hoy.slice(0, 7);
 
   const { data: empresaModulos } = await supabase
@@ -129,13 +126,13 @@ export default async function ResumenPage() {
 
   // ---- Ventas de hoy ----
   const ventas = (ventasData ?? []) as { fecha: string; monto: number }[];
-  const ventasHoy = ventas.filter((v) => diaColombia(v.fecha) === hoy);
+  const ventasHoy = ventas.filter((v) => diaDeColombia(v.fecha) === hoy);
   const totalVentasHoy = ventasHoy.length;
   const totalVendidoHoy = ventasHoy.reduce((suma, v) => suma + Number(v.monto), 0);
 
   const vendidoPorDia: Record<string, number> = {};
   for (const v of ventas) {
-    const dia = diaColombia(v.fecha);
+    const dia = diaDeColombia(v.fecha);
     vendidoPorDia[dia] = (vendidoPorDia[dia] ?? 0) + Number(v.monto);
   }
   const diasAnteriores = Object.entries(vendidoPorDia).filter(([dia]) => dia !== hoy);
@@ -151,7 +148,7 @@ export default async function ResumenPage() {
   // ---- Ventas de este mes ----
   // Mismo arreglo "ventas" de arriba, sin consulta aparte — ya trae todo lo
   // necesario (fecha y monto).
-  const ventasMes = ventas.filter((v) => diaColombia(v.fecha).slice(0, 7) === mesActual);
+  const ventasMes = ventas.filter((v) => diaDeColombia(v.fecha).slice(0, 7) === mesActual);
   const totalVendidoMes = ventasMes.reduce((suma, v) => suma + Number(v.monto), 0);
 
   // ---- Utilidad neta del mes ----

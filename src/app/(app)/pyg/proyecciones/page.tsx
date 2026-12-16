@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { primeraMayuscula } from "@/lib/texto";
+import { formatoDia, formatoMes, primerDiaDelMes } from "@/lib/fecha";
 import { PygTabs } from "../pyg-tabs";
 
 type FilaMes = {
@@ -18,15 +19,13 @@ function formatoMoneda(valor: number) {
 }
 
 function etiquetaMes(mes: string) {
-  return primeraMayuscula(
-    new Date(mes).toLocaleDateString("es-CO", { month: "long", year: "numeric" }),
-  );
+  return primeraMayuscula(formatoMes(mes, { month: "long", year: "numeric" }));
 }
 
 function mesSiguiente(mes: string) {
-  const fecha = new Date(mes);
-  fecha.setUTCMonth(fecha.getUTCMonth() + 1);
-  return etiquetaMes(fecha.toISOString());
+  return primeraMayuscula(
+    formatoDia(primerDiaDelMes(`${mes.slice(0, 7)}-01`, 1), { month: "long", year: "numeric" }),
+  );
 }
 
 function promedio(valores: number[]) {

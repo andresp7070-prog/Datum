@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { obtenerContextoPunto } from "@/lib/puntos";
-import { formatoDiaCorto } from "@/lib/fecha";
+import { ahoraFecha, formatoDiaCorto, formatoFecha } from "@/lib/fecha";
 import { DescargarCsv } from "@/components/descargar-csv";
 
 type Promocion = {
@@ -52,7 +52,7 @@ const etiquetaTipo: Record<string, string> = {
 
 function estadoPromocion(p: Promocion) {
   if (!p.activo) return { etiqueta: "Desactivada", clase: "text-gray-400" };
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = ahoraFecha();
   if (hoy < p.fecha_inicio) return { etiqueta: "Programada", clase: "text-amber-600" };
   if (hoy > p.fecha_fin) return { etiqueta: "Finalizada", clase: "text-gray-400" };
   return { etiqueta: "Activa ahora", clase: "text-green-700" };
@@ -111,9 +111,7 @@ export default async function PromocionesPage() {
 
   const promociones = (data ?? []) as Promocion[];
 
-  // Hora de Colombia, no UTC — para que un cupón no se marque vencido unas
-  // horas antes de tiempo.
-  const hoyColombia = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const hoyColombia = ahoraFecha();
   const cupones = ((dataCupones ?? []) as unknown as Cupon[])
     .map((cupon) => ({ cupon, estado: estadoCupon(cupon, hoyColombia) }))
     .sort((a, b) => Number(b.estado.vigente) - Number(a.estado.vigente));
@@ -224,7 +222,7 @@ export default async function PromocionesPage() {
                     <p className="text-xs text-gray-400">
                       {[
                         ventaOrigen ? `Devolución de la venta #${ventaOrigen}` : "Cupón",
-                        `creado el ${new Date(cupon.created_at).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })}`,
+                        `creado el ${formatoFecha(cupon.created_at)}`,
                         cupon.fecha_vencimiento
                           ? `vence el ${formatoDiaCorto(cupon.fecha_vencimiento)}`
                           : "sin fecha de vencimiento",

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calcularComisionWompi, verificarFirmaEventoWompi } from "@/lib/wompi";
 import { enviarCorreoPagoFallido, enviarCorreoPagoRealizado } from "@/lib/email";
+import { ahoraFecha } from "@/lib/fecha";
 
 const NOMBRE_PLAN: Record<string, string> = {
   basic: "Basic",
@@ -138,7 +139,7 @@ export async function POST(request: Request) {
     // CLAUDE.md) y la comisión de Wompi aparte como gasto, en vez de
     // registrar solo el neto — así "Utilidad neta" en /admin/panel ya
     // queda correcta sin perder el dato del bruto facturado.
-    const fechaHoy = new Date().toISOString().slice(0, 10);
+    const fechaHoy = ahoraFecha();
     await admin.from("datum_movimientos").insert([
       {
         tipo: "ingreso",

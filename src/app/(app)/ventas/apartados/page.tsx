@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { ahoraFecha, diferenciaEnDias, formatoDiaCorto } from "@/lib/fecha";
 import { VentasTabs } from "../ventas-tabs";
 
 export default async function ApartadosPage() {
@@ -41,13 +42,10 @@ export default async function ApartadosPage() {
     .order("estado", { ascending: true })
     .order("fecha_limite", { ascending: true });
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = ahoraFecha();
 
   function diasRestantes(fechaLimite: string) {
-    const diff = Math.ceil(
-      (new Date(fechaLimite).getTime() - new Date(hoy).getTime()) / (1000 * 60 * 60 * 24),
-    );
-    return diff;
+    return diferenciaEnDias(hoy, fechaLimite);
   }
 
   function formatoMoneda(valor: number) {
@@ -97,7 +95,7 @@ export default async function ApartadosPage() {
                       {apartado.cliente_nombre ?? "Cliente sin nombre"}
                     </p>
                     <p className="text-xs text-gray-400">
-                      Apartado el {new Date(apartado.fecha).toLocaleDateString("es-CO")}
+                      Apartado el {formatoDiaCorto(apartado.fecha)}
                       {apartado.estado === "activo" &&
                         (dias >= 0
                           ? ` — vence en ${dias} día(s)`

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getPerfilActual, esRolDePlataforma } from "@/lib/empresa";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { formatoFecha } from "@/lib/fecha";
 import { ActivarFactus } from "./activar-factus";
 import { CentroFactus, EncabezadoFactus } from "./encabezado-factus";
 
@@ -86,7 +87,7 @@ export default async function FacturacionElectronicaPage() {
               <div className="flex items-center justify-between">
                 <dt className="text-gray-500">Activo desde</dt>
                 <dd className="font-medium text-gray-900">
-                  {new Date(integracion.terminos_aceptados_en).toLocaleDateString("es-CO")}
+                  {formatoFecha(integracion.terminos_aceptados_en)}
                 </dd>
               </div>
             )}

@@ -2,6 +2,15 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { primeraMayuscula } from "@/lib/texto";
 import { obtenerContextoPunto } from "@/lib/puntos";
+import {
+  ahoraFecha,
+  diaDeColombia,
+  formatoDia,
+  formatoMes,
+  inicioDelDia,
+  primerDiaDelMes,
+  sumarDias,
+} from "@/lib/fecha";
 import { VentasTabs } from "../ventas-tabs";
 
 type FilaMes = {
@@ -30,21 +39,13 @@ function formatoMoneda(valor: number) {
 }
 
 function etiquetaMes(mes: string) {
-  return primeraMayuscula(
-    new Date(mes).toLocaleDateString("es-CO", { month: "long", year: "numeric" }),
-  );
+  return primeraMayuscula(formatoMes(mes, { month: "long", year: "numeric" }));
 }
 
 function mesSiguiente(mes: string) {
-  const fecha = new Date(mes);
-  fecha.setUTCMonth(fecha.getUTCMonth() + 1);
-  return etiquetaMes(fecha.toISOString());
-}
-
-function sumarDiasIso(fecha: string, dias: number) {
-  const d = new Date(`${fecha}T00:00:00`);
-  d.setDate(d.getDate() + dias);
-  return d.toISOString().slice(0, 10);
+  return primeraMayuscula(
+    formatoDia(primerDiaDelMes(`${mes.slice(0, 7)}-01`, 1), { month: "long", year: "numeric" }),
+  );
 }
 
 // Junta los meses (ya combinados por punto de venta, orden descendente) en
@@ -103,13 +104,13 @@ export default async function ProyeccionesVentasPage() {
 
   if (puntoSeleccionado) query = query.eq("punto_venta_id", puntoSeleccionado);
 
-  const hoyIso = new Date().toISOString().slice(0, 10);
+  const hoyIso = ahoraFecha();
   let itemsQuery = supabase
     .from("ventas_items")
     .select("cantidad, item_id, inventario_items ( nombre ), ventas!inner ( fecha, empresa_id )")
     .eq("ventas.empresa_id", perfil.empresa_id)
     .eq("ventas.anulada", false)
-    .gte("ventas.fecha", `${sumarDiasIso(hoyIso, -60)}T00:00:00`);
+    .gte("ventas.fecha", inicioDelDia(sumarDias(hoyIso, -60)));
 
   if (puntoSeleccionado) itemsQuery = itemsQuery.eq("ventas.punto_venta_id", puntoSeleccionado);
 
@@ -148,13 +149,13 @@ export default async function ProyeccionesVentasPage() {
     const item = Array.isArray(fila.inventario_items) ? fila.inventario_items[0] : fila.inventario_items;
     if (!fila.item_id || !venta?.fecha || !item?.nombre) continue;
 
-    const diaVenta = venta.fecha.slice(0, 10);
+    const diaVenta = diaDeColombia(venta.fecha);
     const entrada = unidadesPorProducto.get(fila.item_id) ?? {
       nombre: item.nombre,
       recientes: 0,
       anteriores: 0,
     };
-    if (diaVenta >= sumarDiasIso(hoyIso, -29)) {
+    if (diaVenta >= sumarDias(hoyIso, -29)) {
       entrada.recientes += Number(fila.cantidad);
     } else {
       entrada.anteriores += Number(fila.cantidad);

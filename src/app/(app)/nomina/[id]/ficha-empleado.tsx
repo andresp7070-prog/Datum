@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { ahoraFecha } from "@/lib/fecha";
 import {
   registrarVacaciones,
   simularLiquidacion,
@@ -60,11 +61,11 @@ function formatoFecha(valor: string) {
 }
 
 function tiempoEnLaEmpresa(fechaIngreso: string, fechaRetiro: string | null) {
-  const inicio = new Date(`${fechaIngreso}T00:00:00`);
-  const fin = fechaRetiro ? new Date(`${fechaRetiro}T00:00:00`) : new Date();
+  const [anioInicio, mesInicio, diaInicio] = fechaIngreso.split("-").map(Number);
+  const [anioFin, mesFin, diaFin] = (fechaRetiro ?? ahoraFecha()).split("-").map(Number);
 
-  let meses = (fin.getFullYear() - inicio.getFullYear()) * 12 + (fin.getMonth() - inicio.getMonth());
-  if (fin.getDate() < inicio.getDate()) meses -= 1;
+  let meses = (anioFin - anioInicio) * 12 + (mesFin - mesInicio);
+  if (diaFin < diaInicio) meses -= 1;
   meses = Math.max(0, meses);
 
   const anios = Math.floor(meses / 12);
@@ -73,10 +74,6 @@ function tiempoEnLaEmpresa(fechaIngreso: string, fechaRetiro: string | null) {
   if (anios === 0) return `${mesesRestantes} ${mesesRestantes === 1 ? "mes" : "meses"}`;
   if (mesesRestantes === 0) return `${anios} ${anios === 1 ? "año" : "años"}`;
   return `${anios} ${anios === 1 ? "año" : "años"} y ${mesesRestantes} ${mesesRestantes === 1 ? "mes" : "meses"}`;
-}
-
-function hoyIso() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 export function FichaEmpleado({
@@ -99,13 +96,13 @@ export function FichaEmpleado({
   const [errorCorreo, setErrorCorreo] = useState<string | null>(null);
 
   const [mostrarForm, setMostrarForm] = useState(false);
-  const [fechaInicio, setFechaInicio] = useState(hoyIso());
-  const [fechaFin, setFechaFin] = useState(hoyIso());
+  const [fechaInicio, setFechaInicio] = useState(ahoraFecha());
+  const [fechaFin, setFechaFin] = useState(ahoraFecha());
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [mostrarFinalizar, setMostrarFinalizar] = useState(false);
-  const [fechaRetiro, setFechaRetiro] = useState(hoyIso());
+  const [fechaRetiro, setFechaRetiro] = useState(ahoraFecha());
   const [motivo, setMotivo] = useState<MotivoSalida>("renuncia");
   const [liquidacion, setLiquidacion] = useState<Liquidacion | null>(null);
   const [calculando, setCalculando] = useState(false);

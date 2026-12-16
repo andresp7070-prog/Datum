@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requerirAdmin } from "@/lib/empresa";
 import { createClient } from "@/lib/supabase/server";
+import { formatoFecha } from "@/lib/fecha";
 import { EstadoEmpresa } from "./estado-empresa";
 
 // Mismos mapas que /admin/page.tsx — se duplican a propósito, mismo
@@ -81,7 +82,7 @@ export default async function FichaEmpresaPage({
           <div>
             <p className="text-xs text-gray-400">Cliente desde</p>
             <p className="mt-1 text-gray-900">
-              {new Date(empresa.created_at).toLocaleDateString("es-CO")}
+              {formatoFecha(empresa.created_at)}
             </p>
           </div>
           <div>

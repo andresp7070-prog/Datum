@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatoFechaHora } from "@/lib/fecha";
 import { agendarSeguimientoLead, cancelarSeguimientoLead } from "./actions";
 
 type Evento = {
@@ -102,7 +103,7 @@ export function SeguimientoCalendar({
                 <li key={evento.id} className="flex items-center justify-between gap-2 py-2 text-sm">
                   <div>
                     <p className="text-gray-900">
-                      {new Date(evento.fecha).toLocaleString("es-CO", {
+                      {formatoFechaHora(evento.fecha, {
                         dateStyle: "medium",
                         timeStyle: "short",
                       })}

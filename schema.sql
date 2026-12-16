@@ -7,6 +7,50 @@ create extension if not exists "pgcrypto";
 create extension if not exists "unaccent";
 
 -- ------------------------------------------------------------
+-- 0. HORA DE COLOMBIA — agregado 2026-12-16. Todo "hoy", "día" o "mes" que
+-- calcule la base de datos se piensa en hora de Colombia (America/Bogota,
+-- UTC-5 fijo, sin horario de verano), nunca en la del servidor: Supabase corre
+-- en UTC, 5 horas adelante, y entre las 7 p. m. y la medianoche de Colombia
+-- "hoy" en UTC ya es mañana. A propósito NO se cambió la zona horaria de la
+-- base de datos (Supabase recomienda dejarla en UTC): cada regla dice la zona
+-- explícitamente, así da lo mismo en cualquier base y no depende de ninguna
+-- configuración. Tres formas, según dónde viva la regla:
+--   · valores por defecto y vistas: estos ayudantes (hoy_colombia(),
+--     dia_colombia(), inicio_mes_colombia());
+--   · funciones con fechas por dentro (inactividad del CRM, apartados,
+--     importación de ventas): "set timezone to 'America/Bogota'" en su
+--     encabezado — dentro de ellas, current_date y ::date ya son los de Colombia;
+--   · el código de la aplicación: src/lib/fecha.ts (mismo criterio).
+-- Ojo: vista_estado_resultados.mes ahora es el primer instante del mes en hora
+-- de Colombia (ej. 2026-12-01 05:00 UTC), no medianoche UTC.
+-- ------------------------------------------------------------
+create or replace function hoy_colombia()
+returns date language sql stable as $$
+  select (now() at time zone 'America/Bogota')::date
+$$;
+
+create or replace function dia_colombia(p_instante timestamptz)
+returns date language sql stable as $$
+  select (p_instante at time zone 'America/Bogota')::date
+$$;
+
+-- Primer instante del mes, en hora de Colombia, en que cae una venta
+-- (timestamptz) o un movimiento (date). Las dos versiones devuelven el mismo
+-- tipo para que vista_estado_resultados pueda juntar ventas y finanzas por mes.
+create or replace function inicio_mes_colombia(p_instante timestamptz)
+returns timestamptz language sql stable as $$
+  select date_trunc('month', p_instante at time zone 'America/Bogota') at time zone 'America/Bogota'
+$$;
+
+create or replace function inicio_mes_colombia(p_dia date)
+returns timestamptz language sql stable as $$
+  select date_trunc('month', p_dia::timestamp) at time zone 'America/Bogota'
+$$;
+
+grant execute on function hoy_colombia(), dia_colombia(timestamptz),
+  inicio_mes_colombia(timestamptz), inicio_mes_colombia(date) to public;
+
+-- ------------------------------------------------------------
 -- 1. PLANES — catálogo fijo, no pertenece a ninguna empresa
 -- ------------------------------------------------------------
 create table planes (
@@ -158,7 +202,7 @@ create table diagnosticos (
   empresa_id uuid references empresas(id) not null,
   respuestas jsonb not null,                  -- el cuestionario completo
   modulos_recomendados text[],
-  fecha date default current_date
+  fecha date default hoy_colombia()
 );
 
 -- ------------------------------------------------------------
@@ -425,7 +469,7 @@ $$;
 create table crm_interacciones (
   id uuid primary key default gen_random_uuid(),
   contacto_id uuid references crm_contactos(id) not null,
-  fecha date default current_date,
+  fecha date default hoy_colombia(),
   tipo text check (tipo in ('llamada','email','reunion','otro')),
   nota text
 );
@@ -486,6 +530,7 @@ create table crm_campos_generales (
 create or replace function aplicar_reglas_inactividad_crm(p_empresa_id uuid)
 returns void
 language plpgsql
+set timezone to 'America/Bogota'
 as $$
 declare
   v_etapa record;
@@ -640,7 +685,7 @@ $$;
 create table datum_crm_interacciones (
   id uuid primary key default gen_random_uuid(),
   lead_id uuid references datum_leads(id) not null,
-  fecha date default current_date,
+  fecha date default hoy_colombia(),
   tipo text check (tipo in ('llamada','email','reunion','otro')),
   nota text
 );
@@ -681,7 +726,7 @@ alter table datum_leads add column valor_venta numeric(12,2);
 -- Mismo criterio que aplicar_reglas_inactividad_crm(): se llama cada vez
 -- que alguien abre la pantalla de leads, no corre en segundo plano.
 create or replace function aplicar_reglas_inactividad_crm_datum()
-returns void language plpgsql as $$
+returns void language plpgsql set timezone to 'America/Bogota' as $$
 declare
   v_etapa record;
 begin
@@ -793,7 +838,7 @@ create table inventario_movimientos (
   tipo text not null check (tipo in ('entrada','salida')),
   motivo text check (motivo in ('compra','ajuste','devolucion','trasvase','dotacion')),  -- 'compra' genera un gasto automático (solo entradas); 'dotacion' también genera un gasto automático (solo salidas)
   cantidad numeric(12,2) not null,
-  fecha date default current_date,
+  fecha date default hoy_colombia(),
   nota text
 );
 
@@ -1335,7 +1380,7 @@ create table apartados (
   cliente_email text,
   monto_total numeric(12,2) not null,
   monto_abonado numeric(12,2) not null default 0,
-  fecha date not null default current_date,
+  fecha date not null default hoy_colombia(),
   fecha_limite date not null,
   estado text not null default 'activo' check (estado in ('activo','reclamado','vencido')),
   -- Se llena cuando se resuelve (reclamado o vencido) — enlaza a la venta
@@ -1363,7 +1408,7 @@ create table apartados_abonos (
   id uuid primary key default gen_random_uuid(),
   apartado_id uuid references apartados(id) not null,
   monto numeric(12,2) not null,
-  fecha date not null default current_date,
+  fecha date not null default hoy_colombia(),
   created_at timestamptz default now()
 );
 
@@ -1426,6 +1471,8 @@ $$;
 create or replace function agregar_abono_apartado(
   p_apartado_id uuid,
   p_monto numeric,
+  -- La aplicación siempre manda la fecha (en hora de Colombia, ver src/lib/fecha.ts);
+  -- este valor solo aplica si alguien llama la función a mano sin fecha.
   p_fecha date default current_date
 )
 returns void
@@ -1481,6 +1528,7 @@ create or replace function registrar_apartado(
 )
 returns uuid
 language plpgsql
+set timezone to 'America/Bogota'
 as $$
 declare
   v_contacto_id uuid;
@@ -1580,6 +1628,7 @@ $$;
 create or replace function aplicar_vencimiento_apartados(p_empresa_id uuid)
 returns void
 language plpgsql
+set timezone to 'America/Bogota'
 as $$
 declare
   v_apartado record;
@@ -1643,7 +1692,7 @@ create table finanzas_movimientos (
   tipo text not null check (tipo in ('ingreso','gasto')),
   categoria text,
   monto numeric(12,2) not null,
-  fecha date default current_date,
+  fecha date default hoy_colombia(),
   nota text
 );
 
@@ -1685,16 +1734,16 @@ for each row execute function registrar_gasto_compra();
 -- rompe el cálculo de nadie que no use puntos de venta.
 create or replace view vista_estado_resultados as
 with periodos as (
-  select empresa_id, punto_venta_id, date_trunc('month', fecha) as mes from ventas where not anulada
+  select empresa_id, punto_venta_id, inicio_mes_colombia(fecha) as mes from ventas where not anulada
   union
-  select empresa_id, punto_venta_id, date_trunc('month', fecha) as mes from finanzas_movimientos
+  select empresa_id, punto_venta_id, inicio_mes_colombia(fecha) as mes from finanzas_movimientos
 ),
 ventas_mes as (
-  select empresa_id, punto_venta_id, date_trunc('month', fecha) as mes, sum(monto) as ingresos
+  select empresa_id, punto_venta_id, inicio_mes_colombia(fecha) as mes, sum(monto) as ingresos
   from ventas where not anulada group by 1, 2, 3
 ),
 costo_ventas_mes as (
-  select v.empresa_id, v.punto_venta_id, date_trunc('month', v.fecha) as mes,
+  select v.empresa_id, v.punto_venta_id, inicio_mes_colombia(v.fecha) as mes,
     sum(vi.cantidad * coalesce(vi.costo_unitario, 0)) as costo_ventas
   from ventas v
   join ventas_items vi on vi.venta_id = v.id
@@ -1702,7 +1751,7 @@ costo_ventas_mes as (
   group by 1, 2, 3
 ),
 otros_mes as (
-  select empresa_id, punto_venta_id, date_trunc('month', fecha) as mes,
+  select empresa_id, punto_venta_id, inicio_mes_colombia(fecha) as mes,
     sum(case when tipo = 'ingreso' then monto else 0 end) as ingresos_otros,
     sum(case when tipo = 'gasto' then monto else 0 end) as gastos_operacionales
   from finanzas_movimientos group by 1, 2, 3
@@ -1789,7 +1838,7 @@ create table datum_movimientos (
   tipo text not null check (tipo in ('ingreso','gasto')),
   categoria text,
   monto numeric(12,2) not null,
-  fecha date default current_date,
+  fecha date default hoy_colombia(),
   nota text,
   pasivo_id uuid references datum_pasivos(id),
   recurrente boolean not null default false,
@@ -2246,7 +2295,7 @@ select
   (select coalesce(sum(vi2.cantidad), 0) from ventas_items vi2 where vi2.promocion_id = p.id) as unidades_con_descuento,
   (select coalesce(sum(vi2.descuento_aplicado), 0) from ventas_items vi2 where vi2.promocion_id = p.id) as descuento_total_otorgado,
   (select coalesce(sum(v2.monto), 0) from ventas v2
-     where v2.empresa_id = p.empresa_id and v2.fecha::date between p.fecha_inicio and p.fecha_fin
+     where v2.empresa_id = p.empresa_id and dia_colombia(v2.fecha) between p.fecha_inicio and p.fecha_fin
        and not v2.anulada) as ventas_totales_del_periodo
 from promociones p
 left join ventas_con_promo vc on vc.promocion_id = p.id
@@ -2467,7 +2516,7 @@ create table empleados (
   cedula text,
   cargo text,
   salario_base numeric(12,2) not null,
-  fecha_ingreso date not null default current_date,
+  fecha_ingreso date not null default hoy_colombia(),
   fecha_retiro date,
   activo boolean not null default true,
   -- Determina qué regla de indemnización aplica en finalizar_contrato_empleado()
@@ -2572,7 +2621,7 @@ create or replace view vista_vacaciones_empleado as
 select
   e.id as empleado_id,
   e.empresa_id,
-  floor((coalesce(e.fecha_retiro, current_date) - e.fecha_ingreso) / 30.0 * 1.25) as dias_causados,
+  floor((coalesce(e.fecha_retiro, hoy_colombia()) - e.fecha_ingreso) / 30.0 * 1.25) as dias_causados,
   coalesce((select sum(v.dias) from nomina_vacaciones v where v.empleado_id = e.id), 0) as dias_tomados
 from empleados e;
 
@@ -3728,6 +3777,7 @@ create or replace function importar_ventas_historicas(
 )
 returns int
 language plpgsql
+set timezone to 'America/Bogota'
 as $$
 declare
   v_fila jsonb;
@@ -3903,11 +3953,17 @@ create index if not exists datum_movimientos_pasivo_id_idx on datum_movimientos 
 alter table inventario_movimientos add column if not exists empleado_id uuid references empleados(id);
 create index if not exists inventario_movimientos_empleado_id_idx on inventario_movimientos (empleado_id);
 
+-- La versión anterior (3 parámetros, sin empleado ni fecha) sigue creándose más
+-- arriba; se borra acá para que una base nueva no quede con las dos versiones
+-- (las llamadas desde la aplicación se confundirían entre una y otra).
+drop function if exists registrar_dotacion(uuid, numeric, text);
+
 create or replace function registrar_dotacion(
   p_item_id uuid,
   p_cantidad numeric,
   p_nota text default null,
   p_empleado_id uuid default null,
+  -- Igual que en agregar_abono_apartado: la aplicación siempre manda la fecha.
   p_fecha date default current_date
 )
 returns void

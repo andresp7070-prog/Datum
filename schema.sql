@@ -2019,7 +2019,9 @@ alter view vista_proveedores set (security_invoker = true);
 -- ------------------------------------------------------------
 -- Festivos de Colombia — tabla de referencia, compartida por
 -- todas las empresas (no es un dato de ninguna en particular,
--- por eso no lleva empresa_id ni Row Level Security).
+-- por eso no lleva empresa_id — pero SÍ lleva Row Level Security (desde
+-- 2026-12-16): cualquiera con sesión la lee y solo es_admin() la modifica
+-- desde la app; ver "Tablas de referencia" en la sección de políticas).
 -- Poblada con el calendario oficial 2026. Verificado en fuentes
 -- públicas en julio 2026 — el festivo del 13 de julio (Virgen de
 -- Chiquinquirá, Ley 2578 de 2026) tiene una demanda en curso ante
@@ -2550,10 +2552,12 @@ create table empleados (
 );
 
 -- Salario mínimo y auxilio de transporte de cada año — cambian por decreto
--- cada enero. Sin Row Level Security: es información pública de la ley, no
--- de ninguna empresa en particular (mismo criterio que "festivos"). Hay que
--- agregar la fila del año nuevo a mano — no hay ninguna fórmula que la
--- calcule sola.
+-- cada enero. Es información pública de la ley, no de ninguna empresa en
+-- particular (mismo criterio que "festivos"): sin empresa_id, pero con Row
+-- Level Security — cualquiera con sesión la lee y solo es_admin() la modifica
+-- desde la app (ver "Tablas de referencia" en la sección de políticas). Hay que
+-- agregar la fila del año nuevo a mano, desde el panel de Supabase — no hay
+-- ninguna fórmula que la calcule sola.
 create table nomina_parametros_legales (
   anio integer primary key,
   salario_minimo numeric(12,2) not null,
@@ -3543,6 +3547,40 @@ create policy "solo admin ve eventos de calendar de leads de datum" on datum_crm
 
 create policy "solo admin ve historial de leads de datum" on datum_crm_historial_lead
   for all using (es_admin()) with check (es_admin());
+
+-- ------------------------------------------------------------
+-- Tablas de referencia, sin empresa_id: planes, festivos, nomina_parametros_legales
+-- (agregado 2026-12-16)
+-- Son datos iguales para todas las empresas, así que no usan la regla de
+-- "empresa_id = mi_empresa_id()" — pero igual necesitan sus dos políticas:
+--   · con Row Level Security ACTIVADO y sin ninguna política, la app las ve
+--     vacías (Nómina no encontraba el salario mínimo y los festivos no se
+--     marcaban);
+--   · con Row Level Security APAGADO, cualquiera con la llave pública de la
+--     app podría modificarlas por la API de Supabase (cambiar el salario
+--     mínimo, borrar festivos).
+-- Lectura: cualquiera con sesión. Escritura: solo el administrador de la
+-- plataforma. Lo que se edita directo desde el panel de Supabase (los festivos
+-- y el salario mínimo del año nuevo) no pasa por estas reglas.
+-- ------------------------------------------------------------
+alter table planes enable row level security;
+alter table festivos enable row level security;
+alter table nomina_parametros_legales enable row level security;
+
+create policy "leer planes (con sesión)" on planes
+  for select to authenticated using (true);
+create policy "solo admin modifica planes" on planes
+  for all to authenticated using (es_admin()) with check (es_admin());
+
+create policy "leer festivos (con sesión)" on festivos
+  for select to authenticated using (true);
+create policy "solo admin modifica festivos" on festivos
+  for all to authenticated using (es_admin()) with check (es_admin());
+
+create policy "leer nomina_parametros_legales (con sesión)" on nomina_parametros_legales
+  for select to authenticated using (true);
+create policy "solo admin modifica nomina_parametros_legales" on nomina_parametros_legales
+  for all to authenticated using (es_admin()) with check (es_admin());
 
 -- ============================================================
 -- STORAGE — fotos de productos

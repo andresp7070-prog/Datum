@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { obtenerContextoPunto } from "@/lib/puntos";
+import { formatoDiaCorto } from "@/lib/fecha";
 import { DescargarCsv } from "@/components/descargar-csv";
 
 type Promocion = {
@@ -14,6 +15,32 @@ type Promocion = {
   activo: boolean;
   punto_venta_id: string | null;
 };
+
+type Cupon = {
+  id: string;
+  monto: number;
+  monto_usado: number;
+  fecha_vencimiento: string | null;
+  estado: "activo" | "usado" | "vencido" | "cancelado";
+  created_at: string;
+  crm_contactos: { nombre: string } | null;
+  devoluciones: { ventas: { numero_venta: number | null } | null } | null;
+};
+
+function formatoMoneda(valor: number) {
+  return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
+}
+
+// Un cupón con fecha de vencimiento ya pasada sigue con estado 'activo' en la
+// base de datos (nada lo cambia solo), así que acá se calcula el estado real.
+function estadoCupon(cupon: Cupon, hoy: string) {
+  if (cupon.estado === "usado") return { etiqueta: "Usado", clase: "text-gray-400", vigente: false };
+  if (cupon.estado === "cancelado") return { etiqueta: "Cancelado", clase: "text-gray-400", vigente: false };
+  if (cupon.estado === "vencido" || (cupon.fecha_vencimiento && cupon.fecha_vencimiento < hoy)) {
+    return { etiqueta: "Vencido", clase: "text-amber-600", vigente: false };
+  }
+  return { etiqueta: "Activo", clase: "text-green-700", vigente: true };
+}
 
 const etiquetaTipo: Record<string, string> = {
   descuento_porcentaje: "Descuento %",
@@ -71,9 +98,30 @@ export default async function PromocionesPage() {
     query = query.or(`punto_venta_id.is.null,punto_venta_id.eq.${puntoSeleccionado}`);
   }
 
-  const { data } = await query;
+  const [{ data, error: errorPromociones }, { data: dataCupones, error: errorCupones }] = await Promise.all([
+    query,
+    supabase
+      .from("cupones")
+      .select(
+        "id, monto, monto_usado, fecha_vencimiento, estado, created_at, crm_contactos ( nombre ), devoluciones ( ventas ( numero_venta ) )",
+      )
+      .eq("empresa_id", perfil.empresa_id)
+      .order("created_at", { ascending: false }),
+  ]);
 
   const promociones = (data ?? []) as Promocion[];
+
+  // Hora de Colombia, no UTC — para que un cupón no se marque vencido unas
+  // horas antes de tiempo.
+  const hoyColombia = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const cupones = ((dataCupones ?? []) as unknown as Cupon[])
+    .map((cupon) => ({ cupon, estado: estadoCupon(cupon, hoyColombia) }))
+    .sort((a, b) => Number(b.estado.vigente) - Number(a.estado.vigente));
+  const cuponesVigentes = cupones.filter(({ estado }) => estado.vigente);
+  const totalDisponible = cuponesVigentes.reduce(
+    (suma, { cupon }) => suma + Number(cupon.monto) - Number(cupon.monto_usado),
+    0,
+  );
 
   const filasCsv = promociones.map((p) => ({
     nombre: p.nombre,
@@ -110,7 +158,11 @@ export default async function PromocionesPage() {
         </div>
       </div>
 
-      {promociones.length === 0 ? (
+      {errorPromociones ? (
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+          No se pudieron cargar las promociones: {errorPromociones.message}
+        </p>
+      ) : promociones.length === 0 ? (
         <p className="text-gray-400">Todavía no tienes promociones registradas.</p>
       ) : (
         <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200">
@@ -142,6 +194,58 @@ export default async function PromocionesPage() {
           })}
         </ul>
       )}
+
+      <section className="mt-10">
+        <h2 className="text-lg font-semibold text-gray-900">Cupones de clientes</h2>
+        <p className="mb-4 text-xs text-gray-400">
+          Se crean solos cuando una devolución se resuelve con cupón para compra futura. También
+          aparecen en el perfil del cliente en CRM.
+          {cuponesVigentes.length > 0 &&
+            ` Hoy hay ${cuponesVigentes.length} activo${cuponesVigentes.length === 1 ? "" : "s"}, por ${formatoMoneda(totalDisponible)} en total.`}
+        </p>
+
+        {errorCupones ? (
+          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+            No se pudieron cargar los cupones: {errorCupones.message}
+          </p>
+        ) : cupones.length === 0 ? (
+          <p className="text-gray-400">Todavía no hay cupones de clientes.</p>
+        ) : (
+          <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200">
+            {cupones.map(({ cupon, estado }) => {
+              const disponible = Number(cupon.monto) - Number(cupon.monto_usado);
+              const ventaOrigen = cupon.devoluciones?.ventas?.numero_venta;
+              return (
+                <li key={cupon.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div>
+                    <p className="text-sm font-medium text-gray-900">
+                      {cupon.crm_contactos?.nombre ?? "Cliente sin nombre"}
+                    </p>
+                    <p className="text-xs text-gray-400">
+                      {[
+                        ventaOrigen ? `Devolución de la venta #${ventaOrigen}` : "Cupón",
+                        `creado el ${new Date(cupon.created_at).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })}`,
+                        cupon.fecha_vencimiento
+                          ? `vence el ${formatoDiaCorto(cupon.fecha_vencimiento)}`
+                          : "sin fecha de vencimiento",
+                      ].join(" · ")}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="whitespace-nowrap text-sm font-medium text-gray-900">
+                      {formatoMoneda(disponible)}
+                    </p>
+                    {Number(cupon.monto_usado) > 0 && (
+                      <p className="text-xs text-gray-400">de {formatoMoneda(Number(cupon.monto))}</p>
+                    )}
+                    <p className={`text-xs font-medium ${estado.clase}`}>{estado.etiqueta}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

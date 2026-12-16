@@ -6,8 +6,10 @@ import { revalidatePath } from "next/cache";
 export type ItemVentaEncontrado = {
   ventaItemId: string;
   itemId: string | null;
+  nombreLibre: string | null;
   nombre: string;
   cantidad: number;
+  precioUnitario: number;
 };
 
 export type VentaEncontrada = {
@@ -40,7 +42,7 @@ export async function buscarVentaParaDevolucion(input: {
   let query = supabase
     .from("ventas")
     .select(
-      "id, numero_venta, fecha, monto, cliente_nombre, contacto_id, ventas_items ( id, item_id, cantidad, nombre_libre, inventario_items ( nombre ) )",
+      "id, numero_venta, fecha, monto, cliente_nombre, contacto_id, ventas_items ( id, item_id, cantidad, nombre_libre, precio_unitario, inventario_items ( nombre ) )",
     )
     .eq("empresa_id", perfil.empresa_id);
 
@@ -52,7 +54,11 @@ export async function buscarVentaParaDevolucion(input: {
     return { error: "Escribe un número de venta para buscar." };
   }
 
-  const { data: venta } = await query.maybeSingle();
+  const { data: venta, error: errorVenta } = await query.maybeSingle();
+
+  if (errorVenta) {
+    return { error: `No se pudo buscar la venta: ${errorVenta.message}` };
+  }
 
   if (!venta) {
     return { error: "No se encontró ninguna venta con ese número." };
@@ -63,14 +69,17 @@ export async function buscarVentaParaDevolucion(input: {
     item_id: string | null;
     cantidad: number;
     nombre_libre: string | null;
+    precio_unitario: number;
     inventario_items: { nombre: string } | null;
   };
 
   const items = (venta.ventas_items as unknown as ItemLinea[]).map((linea) => ({
     ventaItemId: linea.id,
     itemId: linea.item_id,
+    nombreLibre: linea.nombre_libre,
     nombre: linea.inventario_items?.nombre ?? linea.nombre_libre ?? "Producto eliminado",
     cantidad: Number(linea.cantidad),
+    precioUnitario: Number(linea.precio_unitario),
   }));
 
   return {
@@ -89,6 +98,7 @@ export async function buscarVentaParaDevolucion(input: {
 
 export type ItemDevolucionInput = {
   itemId: string | null;
+  nombreLibre: string | null;
   cantidad: number;
   estadoProducto: "buen_estado" | "danado";
 };
@@ -121,6 +131,7 @@ export async function registrarDevolucion(input: {
     p_motivo: input.motivo || null,
     p_items: input.items.map((item) => ({
       item_id: item.itemId,
+      nombre_libre: item.nombreLibre,
       cantidad: item.cantidad,
       estado_producto: item.estadoProducto,
     })),

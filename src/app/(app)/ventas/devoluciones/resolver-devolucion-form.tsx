@@ -13,24 +13,34 @@ type ItemCatalogo = {
   precio_venta: number | null;
 };
 
+function formatoMoneda(valor: number) {
+  return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
+}
+
 export function ResolverDevolucionForm({
   devolucionId,
   tieneCliente,
   catalogo,
+  valorDevuelto,
 }: {
   devolucionId: string;
   tieneCliente: boolean;
   catalogo: ItemCatalogo[];
+  valorDevuelto: number | null;
 }) {
   const router = useRouter();
+
+  // Se escribe de entrada el valor de lo devuelto como monto del reembolso o
+  // del cupón — quien resuelve lo puede cambiar.
+  const montoSugerido = valorDevuelto !== null ? String(Math.round(valorDevuelto)) : "";
 
   const [decision, setDecision] = useState<"aceptada" | "rechazada" | null>(null);
   const [resolucion, setResolucion] = useState<"reembolso" | "cambio" | "cupon">("reembolso");
 
-  const [montoReembolso, setMontoReembolso] = useState("");
+  const [montoReembolso, setMontoReembolso] = useState(montoSugerido);
   const [itemCambioId, setItemCambioId] = useState("");
   const [cantidadCambio, setCantidadCambio] = useState("1");
-  const [cuponMonto, setCuponMonto] = useState("");
+  const [cuponMonto, setCuponMonto] = useState(montoSugerido);
   const [cuponVencimiento, setCuponVencimiento] = useState("");
 
   const [guardando, setGuardando] = useState(false);
@@ -152,6 +162,13 @@ export function ResolverDevolucionForm({
               Cupón para compra futura
             </label>
           </div>
+
+          {valorDevuelto !== null && resolucion !== "cambio" && (
+            <p className="text-xs text-gray-500">
+              Valor de lo devuelto: {formatoMoneda(valorDevuelto)}. Ya está escrito como monto, puedes
+              cambiarlo.
+            </p>
+          )}
 
           {resolucion === "reembolso" && (
             <div className="max-w-40">

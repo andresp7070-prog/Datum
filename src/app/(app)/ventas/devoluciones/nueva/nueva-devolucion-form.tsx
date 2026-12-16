@@ -80,6 +80,7 @@ export function NuevaDevolucionForm({
       .filter((item) => selecciones[item.ventaItemId]?.seleccionado)
       .map((item) => ({
         itemId: item.itemId,
+        nombreLibre: item.nombreLibre,
         cantidad: selecciones[item.ventaItemId].cantidad,
         estadoProducto: selecciones[item.ventaItemId].estadoProducto,
       }));
@@ -160,6 +161,12 @@ export function NuevaDevolucionForm({
     );
   }
 
+  const valorDevuelto = venta.items.reduce((suma, item) => {
+    const seleccion = selecciones[item.ventaItemId];
+    return seleccion?.seleccionado ? suma + seleccion.cantidad * item.precioUnitario : suma;
+  }, 0);
+  const hayProductosMarcados = venta.items.some((item) => selecciones[item.ventaItemId]?.seleccionado);
+
   return (
     <div className="max-w-2xl">
       <h1 className="mb-1 text-lg font-semibold text-gray-900">Nueva devolución</h1>
@@ -188,7 +195,9 @@ export function NuevaDevolucionForm({
                     }
                   />
                   <span className="font-medium text-gray-900">{item.nombre}</span>
-                  <span className="text-gray-400">(vendidos {item.cantidad})</span>
+                  <span className="text-gray-400">
+                    (vendidos {item.cantidad} · {formatoMoneda(item.precioUnitario)} c/u)
+                  </span>
                 </label>
 
                 {marcado && (
@@ -228,12 +237,20 @@ export function NuevaDevolucionForm({
                         <option value="danado">Dañado — no vuelve al inventario</option>
                       </select>
                     </div>
+                    <p className="col-span-2 text-xs text-gray-500">
+                      Valor de este producto: {formatoMoneda(seleccion.cantidad * item.precioUnitario)}
+                    </p>
                   </div>
                 )}
               </div>
             );
           })}
         </div>
+        {hayProductosMarcados && (
+          <p className="mt-4 border-t border-gray-200 pt-3 text-sm font-medium text-gray-900">
+            Valor de lo que se devuelve: {formatoMoneda(valorDevuelto)}
+          </p>
+        )}
       </section>
 
       <section className="mt-4 rounded-xl border border-gray-200 p-4">

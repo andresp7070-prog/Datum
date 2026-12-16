@@ -746,6 +746,14 @@ begin
 end;
 $$;
 
+-- REGLA DE SEGURIDAD PARA TODA VISTA (agregado 2026-12-16): cada vista lleva, justo debajo de su
+-- definición, 'alter view <nombre> set (security_invoker = true);'. Sin eso, una vista corre con los
+-- permisos de quien la creó (en Supabase, 'postgres', que se salta Row Level Security) y cualquiera
+-- puede leer los datos de TODAS las empresas a través de ella, incluso sin iniciar sesión. Con la
+-- etiqueta, la vista respeta los permisos de quien la consulta: cada empresa ve solo lo suyo.
+-- OJO: 'create or replace view' BORRA esa etiqueta — si reemplazas una vista a mano, vuelve a correr
+-- su 'alter view'. Ver CLAUDE.md, sección "Seguridad de las vistas".
+
 -- ------------------------------------------------------------
 -- Vista: Calificación automática de leads de Datum por venta generada
 -- Mismo principio que vista_calificacion_clientes, pero comparando el
@@ -784,6 +792,7 @@ select
     else 0
   end as calificacion_automatica
 from porcentajes;
+alter view vista_calificacion_leads_datum set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- 8. INVENTARIO
@@ -1774,6 +1783,7 @@ left join costo_ventas_mes cv on cv.empresa_id = p.empresa_id and cv.mes = p.mes
   and cv.punto_venta_id is not distinct from p.punto_venta_id
 left join otros_mes om on om.empresa_id = p.empresa_id and om.mes = p.mes
   and om.punto_venta_id is not distinct from p.punto_venta_id;
+alter view vista_estado_resultados set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- Pasivos y deudas por pagar
@@ -1874,6 +1884,7 @@ join inventario_items i on i.id = vi.item_id
 join ventas v on v.id = vi.venta_id
 where not v.anulada
 group by i.empresa_id, i.id, i.nombre, i.categoria, i.tipo;
+alter view vista_utilidad_por_producto set (security_invoker = true);
 
 create or replace view vista_utilidad_por_categoria as
 select
@@ -1886,6 +1897,7 @@ select
   case when sum(ingresos) > 0 then round(100.0 * sum(utilidad) / sum(ingresos), 1) else 0 end as margen_porcentaje
 from vista_utilidad_por_producto
 group by empresa_id, categoria;
+alter view vista_utilidad_por_categoria set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- Vista: Resumen por venta — cuántos ítems distintos y cuántas
@@ -1904,6 +1916,7 @@ from ventas v
 left join ventas_items vi on vi.venta_id = v.id
 where not v.anulada
 group by v.id, v.empresa_id, v.fecha, v.monto, v.contacto_id;
+alter view vista_resumen_ventas set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- Vista: Velocidad de venta reciente por producto — unidades
@@ -1921,6 +1934,7 @@ join ventas v on v.id = vi.venta_id
 join inventario_items i on i.id = vi.item_id
 where v.fecha >= now() - interval '30 days' and not v.anulada
 group by i.empresa_id, vi.item_id;
+alter view vista_velocidad_ventas set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- Vista: Historial de compras por producto — última vez que se
@@ -1948,6 +1962,7 @@ select
 from inventario_lotes l
 join inventario_items i on i.id = l.item_id
 group by i.empresa_id, l.item_id;
+alter view vista_compras_producto set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- Vista: Resumen por proveedor — última vez que se le compró, el costo
@@ -1999,6 +2014,7 @@ left join lotes_proveedor lp on lp.proveedor_id = p.id
 left join categoria_top ct on ct.proveedor_id = p.id
 left join rentabilidad r on r.proveedor_id = p.id
 group by p.id, p.empresa_id, p.nombre, ct.categoria, r.utilidad_generada;
+alter view vista_proveedores set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- Festivos de Colombia — tabla de referencia, compartida por
@@ -2060,6 +2076,7 @@ from ventas v
 left join festivos f on f.fecha = (v.fecha at time zone 'America/Bogota')::date
 where not v.anulada
 group by v.empresa_id, (v.fecha at time zone 'America/Bogota')::date, f.fecha, f.nombre;
+alter view vista_ventas_por_dia set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- Vista: Perfil de compra de un cliente
@@ -2146,6 +2163,7 @@ left join (select * from items_cliente where rn_barato = 1) barato on barato.con
 left join (select * from items_cliente where rn_caro = 1) caro on caro.contacto_id = a.contacto_id
 left join (select * from items_frecuentes where rn_frecuente = 1) frecuente on frecuente.contacto_id = a.contacto_id
 left join unidades_totales ut on ut.contacto_id = a.contacto_id;
+alter view vista_perfil_cliente set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- Vista: Calificación automática de clientes por historial de compras
@@ -2202,6 +2220,7 @@ select
     else 0
   end as calificacion_automatica
 from porcentajes;
+alter view vista_calificacion_clientes set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- 10. PROMOCIONES Y DESCUENTOS
@@ -2300,6 +2319,7 @@ select
 from promociones p
 left join ventas_con_promo vc on vc.promocion_id = p.id
 group by p.id, p.empresa_id, p.nombre, p.tipo_promocion, p.codigo, p.fecha_inicio, p.fecha_fin;
+alter view vista_efectividad_promociones set (security_invoker = true);
 
 -- ------------------------------------------------------------
 -- 10.5. DEVOLUCIONES Y GARANTÍAS
@@ -2624,6 +2644,7 @@ select
   floor((coalesce(e.fecha_retiro, hoy_colombia()) - e.fecha_ingreso) / 30.0 * 1.25) as dias_causados,
   coalesce((select sum(v.dias) from nomina_vacaciones v where v.empleado_id = e.id), 0) as dias_tomados
 from empleados e;
+alter view vista_vacaciones_empleado set (security_invoker = true);
 
 -- Genera un período de nómina completo: crea nomina_periodos y una fila en
 -- nomina_detalles por cada empleado activo que estuvo vinculado en algún

@@ -556,6 +556,16 @@ $$;
 
 -- Una venta puede quedar asociada a un contacto del CRM (opcional)
 alter table ventas add column contacto_id uuid references crm_contactos(id);
+-- Marca las ventas que vienen de importar un archivo (importar_ventas_historicas()),
+-- para mostrar la etiqueta "Venta importada" en el Historial de Ventas (2026-12-16).
+-- Las ventas que ya existían antes de esta columna quedan como NO importadas.
+alter table ventas add column if not exists importada boolean not null default false;
+-- Marca una venta anulada con nota crédito (ver anular_venta(), en la sección de
+-- facturación electrónica, más abajo). Vive acá, junto a las demás columnas de ventas,
+-- porque las vistas de más abajo la usan y una base nueva tiene que tenerla antes de
+-- crearlas (antes estaba al final del archivo y schema.sql no corría completo en una
+-- base vacía).
+alter table ventas add column if not exists anulada boolean not null default false;
 
 -- Calificación manual del cliente, de 0 a 5 estrellas — se ve en el
 -- directorio de CRM y en su ficha. Nula mientras nadie la haya puesto.
@@ -3890,14 +3900,15 @@ begin
       select costo into v_costo from inventario_items where id = v_item_id;
     end if;
 
-    insert into ventas (empresa_id, fecha, monto, contacto_id, cliente_nombre, metodo_pago)
+    insert into ventas (empresa_id, fecha, monto, contacto_id, cliente_nombre, metodo_pago, importada)
     values (
       p_empresa_id,
       (v_fila->>'fecha')::timestamptz,
       v_cantidad * v_precio,
       v_contacto_id,
       nullif(v_fila->>'cliente_nombre', ''),
-      nullif(v_fila->>'metodo_pago', '')
+      nullif(v_fila->>'metodo_pago', ''),
+      true
     )
     returning id into v_venta_id;
 
@@ -4580,7 +4591,7 @@ create policy "ver mis notas debito electronicas" on notas_debito_electronicas
 -- historial, la factura electrónica y la nota crédito que ya se le
 -- mandaron a la DIAN quedan intactos). Todas las vistas que suman ventas
 -- se actualizan más abajo para excluir las anuladas.
-alter table ventas add column if not exists anulada boolean not null default false;
+-- (La columna ventas.anulada se crea arriba, junto a las demás columnas de ventas.)
 
 -- Anula una venta ya facturada electrónicamente — llamada por
 -- anularFacturaConNotaCredito() justo después de que Factus confirma la

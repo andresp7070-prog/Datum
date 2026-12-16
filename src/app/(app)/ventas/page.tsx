@@ -2,11 +2,26 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { obtenerContextoPunto } from "@/lib/puntos";
-import { ahoraFecha, diaDeColombia, formatoFechaHora } from "@/lib/fecha";
+import {
+  ahoraFecha,
+  diaDeColombia,
+  formatoDiaCorto,
+  formatoFechaHora,
+  inicioDelDia,
+  sumarDias,
+} from "@/lib/fecha";
+import { leerTodas } from "@/lib/leer-todas";
 import { VentasTabs } from "./ventas-tabs";
-import { DescargarCsv } from "@/components/descargar-csv";
 import { BotonAnularNotaCredito } from "./boton-anular-nota-credito";
 import { BotonAgregarNotaDebito } from "./boton-agregar-nota-debito";
+import { SelectorRangoVentas } from "./selector-rango-ventas";
+import {
+  VENTAS_POR_PAGINA,
+  etiquetaMetodoPago,
+  filtroDesdeParametros,
+  limitesDelFiltro,
+  parametrosDelFiltro,
+} from "./consulta-ventas";
 
 type ItemLinea = {
   cantidad: number;
@@ -41,28 +56,33 @@ type Venta = {
   fecha: string;
   monto: number;
   anulada: boolean;
+  importada: boolean;
   cliente_nombre: string | null;
   metodo_pago: string | null;
   ventas_items: ItemLinea[];
   facturas_electronicas: FacturaElectronica[];
 };
 
-const etiquetaMetodoPago: Record<string, string> = {
-  efectivo: "Efectivo",
-  tarjeta: "Tarjeta",
-  transferencia: "Transferencia",
-  nequi: "Nequi",
-  daviplata: "Daviplata",
-  bre_b: "Bre-B",
-  otro: "Otro",
-};
+type VentaLigera = { fecha: string; monto: number; anulada: boolean };
 
 export default async function VentasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ guardada?: string }>;
+  searchParams: Promise<{
+    guardada?: string;
+    desde?: string;
+    hasta?: string;
+    todo?: string;
+    pagina?: string;
+  }>;
 }) {
-  const { guardada } = await searchParams;
+  const {
+    guardada,
+    desde: desdeParam,
+    hasta: hastaParam,
+    todo: todoParam,
+    pagina: paginaParam,
+  } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -83,10 +103,11 @@ export default async function VentasPage({
       </p>
     );
   }
+  const empresaId: string = perfil.empresa_id;
 
   const { puntoSeleccionado } = await obtenerContextoPunto(
     supabase,
-    perfil.empresa_id,
+    empresaId,
     perfil.punto_venta_id,
   );
 
@@ -95,23 +116,59 @@ export default async function VentasPage({
   const empresa = perfil.empresas as unknown as { permite_apartados: boolean } | null;
   const permiteApartados = Boolean(empresa?.permite_apartados);
 
-  // El historial muestra solo el último mes (30 días corridos) — para ver
-  // más atrás está el CSV, que exporta todo lo que se ve en pantalla.
-  const haceUnMes = new Date();
-  haceUnMes.setDate(haceUnMes.getDate() - 30);
+  const hoy = ahoraFecha();
 
-  let query = supabase
+  // Sin ningún filtro puesto, el Historial muestra el último mes (30 días
+  // corridos) como siempre. Con el selector de fechas se puede ver cualquier
+  // rango, o "Todo" — que es la única forma de ver las ventas importadas de
+  // hace meses o años. La lista va por páginas de VENTAS_POR_PAGINA porque
+  // Supabase corta cada consulta en 1.000 filas sin avisar.
+  const filtro = filtroDesdeParametros(
+    { desde: desdeParam, hasta: hastaParam, todo: todoParam },
+    hoy,
+  );
+  const { desdeInstante, hastaExclusivo } = limitesDelFiltro(filtro);
+
+  const paginaPedida = Math.max(1, Number.parseInt(paginaParam ?? "1", 10) || 1);
+  const primeraFila = (paginaPedida - 1) * VENTAS_POR_PAGINA;
+
+  let consultaLista = supabase
     .from("ventas")
     .select(
-      "id, numero_venta, fecha, monto, anulada, cliente_nombre, metodo_pago, ventas_items ( cantidad, nombre_libre, inventario_items ( nombre ) ), facturas_electronicas ( estado, link_publico, link_qr, created_at, notas_credito_electronicas ( estado, created_at ), notas_debito_electronicas ( estado, numero_factus, link_publico, created_at ) )",
+      "id, numero_venta, fecha, monto, anulada, importada, cliente_nombre, metodo_pago, ventas_items ( cantidad, nombre_libre, inventario_items ( nombre ) ), facturas_electronicas ( estado, link_publico, link_qr, created_at, notas_credito_electronicas ( estado, created_at ), notas_debito_electronicas ( estado, numero_factus, link_publico, created_at ) )",
+      { count: "exact" },
     )
-    .eq("empresa_id", perfil.empresa_id)
-    .gte("fecha", haceUnMes.toISOString())
-    .order("fecha", { ascending: false });
+    .eq("empresa_id", empresaId)
+    // El desempate por id mantiene el orden estable entre páginas cuando varias
+    // ventas tienen exactamente la misma fecha (pasa con las importadas, que
+    // traen solo el día y se guardan todas a las 12:00).
+    .order("fecha", { ascending: false })
+    .order("id", { ascending: false });
 
-  if (puntoSeleccionado) query = query.eq("punto_venta_id", puntoSeleccionado);
+  if (desdeInstante) consultaLista = consultaLista.gte("fecha", desdeInstante);
+  if (hastaExclusivo) consultaLista = consultaLista.lt("fecha", hastaExclusivo);
+  if (puntoSeleccionado) consultaLista = consultaLista.eq("punto_venta_id", puntoSeleccionado);
 
-  const { data, error: errorVentas } = await query;
+  // Las tarjetas "de hoy" y su comparación contra el promedio salen de su
+  // propia consulta liviana (solo fecha, monto y si está anulada, de los
+  // últimos 30 días) — así no dependen del filtro: con un rango viejo, o con
+  // la página 3, "Ventas de hoy" seguiría siendo la de hoy.
+  const inicioVentanaHoy = inicioDelDia(sumarDias(hoy, -30));
+
+  const [{ data, error: errorVentas, count }, ligeras] = await Promise.all([
+    consultaLista.range(primeraFila, primeraFila + VENTAS_POR_PAGINA - 1),
+    leerTodas<VentaLigera>((desde, hasta) => {
+      let consulta = supabase
+        .from("ventas")
+        .select("fecha, monto, anulada")
+        .eq("empresa_id", empresaId)
+        .gte("fecha", inicioVentanaHoy)
+        .order("fecha", { ascending: false })
+        .order("id", { ascending: false });
+      if (puntoSeleccionado) consulta = consulta.eq("punto_venta_id", puntoSeleccionado);
+      return consulta.range(desde, hasta);
+    }),
+  ]);
 
   // Antes, un error acá (de cualquier tipo) quedaba en silencio: "data"
   // caía en null y la pantalla mostraba "Todavía no hay ventas
@@ -129,18 +186,36 @@ export default async function VentasPage({
   }
 
   const ventas = (data ?? []) as unknown as Venta[];
+  const total = count ?? 0;
+  const totalPaginas = Math.max(1, Math.ceil(total / VENTAS_POR_PAGINA));
 
-  const hoy = ahoraFecha();
+  // Una página que ya no existe (ej. se cambió el filtro estando en la 5) vuelve
+  // a la última que sí tiene ventas, en vez de mostrar una lista vacía.
+  const enlacePagina = (pagina: number) => {
+    const params = parametrosDelFiltro(filtro);
+    if (pagina > 1) params.set("pagina", String(pagina));
+    const texto = params.toString();
+    return texto ? `/ventas?${texto}` : "/ventas";
+  };
+  if (ventas.length === 0 && total > 0 && paginaPedida > totalPaginas) {
+    redirect(enlacePagina(totalPaginas));
+  }
+  const pagina = Math.min(paginaPedida, totalPaginas);
+
+  const paramsCsv = parametrosDelFiltro(filtro).toString();
+  const enlaceCsv = paramsCsv ? `/ventas/exportar?${paramsCsv}` : "/ventas/exportar";
 
   // Una venta anulada (nota crédito) no cuenta en ninguna de estas cifras —
   // esa plata ya no entró de verdad — pero sigue viéndose en la lista de
   // abajo, marcada "Factura anulada", para no perder el rastro.
-  const ventasHoy = ventas.filter((venta) => diaDeColombia(venta.fecha) === hoy && !venta.anulada);
+  const ventasHoy = ligeras.data.filter(
+    (venta) => diaDeColombia(venta.fecha) === hoy && !venta.anulada,
+  );
   const totalVentasHoy = ventasHoy.length;
   const totalVendidoHoy = ventasHoy.reduce((suma, venta) => suma + Number(venta.monto), 0);
 
   const vendidoPorDia: Record<string, number> = {};
-  for (const venta of ventas) {
+  for (const venta of ligeras.data) {
     if (venta.anulada) continue;
     const dia = diaDeColombia(venta.fecha);
     vendidoPorDia[dia] = (vendidoPorDia[dia] ?? 0) + Number(venta.monto);
@@ -156,40 +231,44 @@ export default async function VentasPage({
       ? Math.round(((totalVendidoHoy - promedioDiario) / promedioDiario) * 100)
       : null;
 
-  const filasCsv = ventas.map((venta) => ({
-    fecha: formatoFechaHora(venta.fecha),
-    cliente: venta.cliente_nombre ?? "",
-    monto: Number(venta.monto),
-    metodo_pago: venta.metodo_pago ? (etiquetaMetodoPago[venta.metodo_pago] ?? venta.metodo_pago) : "",
-    productos: venta.ventas_items
-      .map(
-        (item) =>
-          `${item.inventario_items?.nombre ?? item.nombre_libre ?? "Producto eliminado"} x${item.cantidad}`,
-      )
-      .join("; "),
-  }));
+  const textoRango =
+    filtro.modo === "todo"
+      ? "Mostrando todas las ventas"
+      : filtro.modo === "rango"
+        ? `Mostrando del ${formatoDiaCorto(filtro.desde)} al ${formatoDiaCorto(filtro.hasta)}`
+        : "Mostrando el último mes";
+  const textoConteo =
+    total > 0
+      ? ` · ${(primeraFila + 1).toLocaleString("es-CO")}–${(primeraFila + ventas.length).toLocaleString("es-CO")} de ${total.toLocaleString("es-CO")}`
+      : "";
 
   return (
     <div>
       <VentasTabs permiteApartados={permiteApartados} />
 
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between">
         <div>
           <h1 className="text-lg font-semibold text-gray-900">Ventas</h1>
-          <p className="text-xs text-gray-400">Mostrando el último mes</p>
+          <p className="text-xs text-gray-400">
+            {textoRango}
+            {textoConteo}
+          </p>
         </div>
         <div className="flex gap-2">
-          <DescargarCsv
-            filas={filasCsv}
-            columnas={[
-              { clave: "fecha", titulo: "Fecha" },
-              { clave: "cliente", titulo: "Cliente" },
-              { clave: "monto", titulo: "Monto" },
-              { clave: "metodo_pago", titulo: "Método de pago" },
-              { clave: "productos", titulo: "Productos" },
-            ]}
-            nombreArchivo="ventas.csv"
-          />
+          {total > 0 ? (
+            // <a> y no <Link>: Link intenta cargar el destino por adelantado, y acá
+            // el destino es una descarga.
+            <a
+              href={enlaceCsv}
+              className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-100"
+            >
+              Descargar CSV
+            </a>
+          ) : (
+            <span className="cursor-not-allowed rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 opacity-50">
+              Descargar CSV
+            </span>
+          )}
           <Link
             href="/ventas/nueva"
             className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
@@ -199,44 +278,64 @@ export default async function VentasPage({
         </div>
       </div>
 
+      <div className="mb-6">
+        <SelectorRangoVentas
+          key={`${filtro.modo}-${filtro.desde}-${filtro.hasta}`}
+          modo={filtro.modo}
+          desde={filtro.desde ?? ""}
+          hasta={filtro.hasta ?? (filtro.modo === "ultimo_mes" ? hoy : "")}
+        />
+      </div>
+
       {guardada === "1" && (
         <p className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
           Venta registrada correctamente.
         </p>
       )}
 
-      <div className="mb-6 grid grid-cols-2 gap-4 sm:w-96">
-        <div className="rounded-xl border border-gray-200 p-4">
-          <p className="text-xs text-gray-400">Ventas de hoy</p>
-          <p className="text-lg font-semibold text-gray-900">{totalVentasHoy}</p>
-        </div>
-        <div className="rounded-xl border border-gray-200 p-4">
-          <p className="text-xs text-gray-400">Vendido hoy</p>
-          <p className="text-lg font-semibold text-gray-900">
-            {totalVendidoHoy.toLocaleString("es-CO", { style: "currency", currency: "COP" })}
-          </p>
-          {diferenciaPromedio !== null ? (
-            <p
-              className={`mt-1 text-xs font-medium ${
-                diferenciaPromedio > 0
-                  ? "text-green-600"
-                  : diferenciaPromedio < 0
-                    ? "text-red-600"
-                    : "text-gray-400"
-              }`}
-            >
-              {diferenciaPromedio > 0 && `▲ ${diferenciaPromedio}% sobre el promedio`}
-              {diferenciaPromedio < 0 && `▼ ${Math.abs(diferenciaPromedio)}% bajo el promedio`}
-              {diferenciaPromedio === 0 && "Igual al promedio"}
+      {ligeras.error || ligeras.excedido ? (
+        <p className="mb-6 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+          No se pudieron calcular las ventas de hoy
+          {ligeras.error ? `: ${ligeras.error}` : " (hay demasiadas ventas en los últimos 30 días)"}.
+        </p>
+      ) : (
+        <div className="mb-6 grid grid-cols-2 gap-4 sm:w-96">
+          <div className="rounded-xl border border-gray-200 p-4">
+            <p className="text-xs text-gray-400">Ventas de hoy</p>
+            <p className="text-lg font-semibold text-gray-900">{totalVentasHoy}</p>
+          </div>
+          <div className="rounded-xl border border-gray-200 p-4">
+            <p className="text-xs text-gray-400">Vendido hoy</p>
+            <p className="text-lg font-semibold text-gray-900">
+              {totalVendidoHoy.toLocaleString("es-CO", { style: "currency", currency: "COP" })}
             </p>
-          ) : (
-            <p className="mt-1 text-xs text-gray-400">Aún no hay suficientes días para comparar</p>
-          )}
+            {diferenciaPromedio !== null ? (
+              <p
+                className={`mt-1 text-xs font-medium ${
+                  diferenciaPromedio > 0
+                    ? "text-green-600"
+                    : diferenciaPromedio < 0
+                      ? "text-red-600"
+                      : "text-gray-400"
+                }`}
+              >
+                {diferenciaPromedio > 0 && `▲ ${diferenciaPromedio}% sobre el promedio`}
+                {diferenciaPromedio < 0 && `▼ ${Math.abs(diferenciaPromedio)}% bajo el promedio`}
+                {diferenciaPromedio === 0 && "Igual al promedio"}
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-gray-400">Aún no hay suficientes días para comparar</p>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {ventas.length === 0 ? (
-        <p className="text-gray-400">Todavía no hay ventas registradas.</p>
+        <p className="text-gray-400">
+          {filtro.modo === "todo"
+            ? "Todavía no hay ventas registradas."
+            : "No hay ventas en este período. Prueba con otro rango de fechas, o con “Todo”."}
+        </p>
       ) : (
         <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200">
           {ventas.map((venta) => {
@@ -275,6 +374,11 @@ export default async function VentasPage({
                     {venta.cliente_nombre ?? "Cliente sin nombre"}
                     {venta.numero_venta !== null && (
                       <span className="ml-2 font-normal text-gray-400">#{venta.numero_venta}</span>
+                    )}
+                    {venta.importada && (
+                      <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-500">
+                        Venta importada
+                      </span>
                     )}
                   </p>
                   <p className="text-xs text-gray-400">{formatoFechaHora(venta.fecha)}</p>
@@ -337,6 +441,38 @@ export default async function VentasPage({
             );
           })}
         </ul>
+      )}
+
+      {totalPaginas > 1 && (
+        <nav className="mt-4 flex items-center justify-between text-sm">
+          {pagina > 1 ? (
+            <Link
+              href={enlacePagina(pagina - 1)}
+              className="rounded-lg border border-gray-300 px-3 py-1.5 text-gray-700 hover:bg-gray-100"
+            >
+              ← Anterior
+            </Link>
+          ) : (
+            <span className="rounded-lg border border-gray-200 px-3 py-1.5 text-gray-300">
+              ← Anterior
+            </span>
+          )}
+          <span className="text-xs text-gray-400">
+            Página {pagina.toLocaleString("es-CO")} de {totalPaginas.toLocaleString("es-CO")}
+          </span>
+          {pagina < totalPaginas ? (
+            <Link
+              href={enlacePagina(pagina + 1)}
+              className="rounded-lg border border-gray-300 px-3 py-1.5 text-gray-700 hover:bg-gray-100"
+            >
+              Siguiente →
+            </Link>
+          ) : (
+            <span className="rounded-lg border border-gray-200 px-3 py-1.5 text-gray-300">
+              Siguiente →
+            </span>
+          )}
+        </nav>
       )}
     </div>
   );

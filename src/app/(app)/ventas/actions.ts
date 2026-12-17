@@ -8,6 +8,11 @@ import {
   construirItemsFactura,
   formatearErroresFactus,
 } from "@/lib/factus";
+import {
+  MENSAJE_ANULACION_CON_DEVOLUCION,
+  impideAnularVenta,
+  type EstadoDevolucion,
+} from "@/lib/devoluciones";
 
 // Catálogo de la DIAN para correction_concept_code de notas débito —
 // distinto al de notas crédito, nunca intercambiables (confirmado
@@ -94,6 +99,28 @@ export async function anularFacturaConNotaCredito(
     .maybeSingle();
   if (notaExistente) {
     return { ok: false, error: "Esta factura ya fue anulada con una nota crédito." };
+  }
+
+  // Una venta con una devolución o garantía pendiente o aceptada no se anula:
+  // anular_venta() devuelve al inventario todo lo vendido, y lo que ya volvió
+  // por la devolución se contaría dos veces. Se revisa AQUÍ — antes de llamar a
+  // Factus, porque una nota crédito ante la DIAN ya no se puede deshacer — y no
+  // solo ocultando el botón en el Historial: esa pantalla pudo quedar abierta
+  // de antes de que alguien registrara la devolución. Si no se puede revisar,
+  // tampoco se anula (falla cerrado).
+  const { data: devolucionesDeLaVenta, error: errorDevoluciones } = await supabase
+    .from("devoluciones")
+    .select("estado")
+    .eq("empresa_id", perfil.empresa_id)
+    .eq("venta_id", ventaId);
+  if (errorDevoluciones) {
+    return {
+      ok: false,
+      error: `No se pudo revisar si la venta tiene devoluciones (${errorDevoluciones.message}), así que no se anuló nada. Intenta de nuevo.`,
+    };
+  }
+  if (impideAnularVenta((devolucionesDeLaVenta ?? []) as { estado: EstadoDevolucion }[])) {
+    return { ok: false, error: MENSAJE_ANULACION_CON_DEVOLUCION };
   }
 
   const idsCatalogo = itemsVenta

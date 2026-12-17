@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  MENSAJE_ACEPTAR_EN_VENTA_ANULADA,
   MENSAJE_VENTA_ANULADA,
   claveDeProducto,
   disponiblePorLinea,
@@ -305,6 +306,31 @@ export async function resolverDevolucion(input: {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "No hay sesión activa." };
+
+  // Aceptar una devolución devuelve al inventario lo que volvió. Si la venta ya
+  // se anuló con nota crédito, anular_venta() ya devolvió TODO su inventario:
+  // aceptarla sumaría esas unidades otra vez. Puede pasar con una devolución que
+  // ya estaba pendiente cuando se anuló la venta (de antes de que anular se
+  // bloqueara si hay devoluciones). Solo se revisa al aceptar — rechazarla no
+  // mueve nada y sirve justamente para despejar esa devolución. Si no se puede
+  // revisar, tampoco se acepta (falla cerrado). Una devolución que no existe (o
+  // de otra empresa) no devuelve fila: sigue de largo y la función de la base
+  // de datos responde "no encontrada", como siempre.
+  if (input.estado === "aceptada") {
+    const { data: fila, error: errorRevisar } = await supabase
+      .from("devoluciones")
+      .select("ventas ( anulada )")
+      .eq("id", input.devolucionId)
+      .maybeSingle();
+    if (errorRevisar) {
+      return {
+        error: `No se pudo revisar la venta de esta devolución (${errorRevisar.message}), así que no se aceptó nada. Intenta de nuevo.`,
+      };
+    }
+    const ventaDeLaDevolucion = (fila as unknown as { ventas: { anulada: boolean } | null } | null)
+      ?.ventas;
+    if (ventaDeLaDevolucion?.anulada) return { error: MENSAJE_ACEPTAR_EN_VENTA_ANULADA };
+  }
 
   const { error } = await supabase.rpc("resolver_devolucion", {
     p_devolucion_id: input.devolucionId,

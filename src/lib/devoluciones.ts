@@ -18,6 +18,30 @@ export type TipoDevolucion = "devolucion" | "garantia";
 export const MENSAJE_VENTA_ANULADA =
   "Esta venta está anulada (se canceló su factura con una nota crédito y su inventario ya se devolvió), así que no se puede devolver.";
 
+// Lo contrario de lo anterior: una venta con una devolución o garantía
+// pendiente o aceptada NO se puede anular con nota crédito, porque
+// anular_venta() devuelve al inventario TODO lo vendido sin mirar lo que ya
+// volvió por esa devolución — esas unidades se sumarían dos veces. Con la
+// regla de arriba, las dos cosas se excluyen entre sí: o la venta tiene
+// devoluciones, o está anulada, nunca las dos. Las rechazadas no cuentan
+// (nunca movieron nada). Lo comparten la acción que anula (que es la que de
+// verdad frena) y el Historial de Ventas (que no ofrece el botón).
+export const MENSAJE_ANULACION_CON_DEVOLUCION =
+  "Esta venta tiene una devolución o garantía pendiente o aceptada, así que no se puede anular con nota crédito: la anulación devolvería al inventario todo lo vendido y lo que ya volvió por la devolución se contaría dos veces. Si está pendiente y no procede, recházala primero en Ventas → Devoluciones.";
+
+// Y el caso contrario por el otro lado: aceptar una devolución sobre una venta
+// que ya se anuló (ej. una devolución que estaba pendiente cuando se anuló,
+// de antes de existir el bloqueo de arriba). Rechazarla sí se puede: no mueve
+// nada.
+export const MENSAJE_ACEPTAR_EN_VENTA_ANULADA =
+  "Esta venta ya está anulada (se canceló su factura con una nota crédito y su inventario ya se devolvió), así que no se puede aceptar esta devolución: sumaría esas unidades otra vez. Si no procede, recházala.";
+
+// ¿Alguna de estas devoluciones impide anular la venta? Cualquiera que no esté
+// rechazada (una desconocida también frena: ante la duda, no se anula).
+export function impideAnularVenta(devoluciones: ReadonlyArray<{ estado: EstadoDevolucion }>): boolean {
+  return devoluciones.some((d) => d.estado !== "rechazada");
+}
+
 type FilaConProducto = {
   item_id: string | null;
   nombre_libre: string | null;

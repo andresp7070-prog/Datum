@@ -12,6 +12,8 @@ import {
 } from "@/lib/fecha";
 import { leerTodas } from "@/lib/leer-todas";
 import {
+  MENSAJE_ANULACION_CON_DEVOLUCION,
+  impideAnularVenta,
   marcasDeDevolucion,
   resumirDevoluciones,
   type DevolucionDeVenta,
@@ -423,6 +425,11 @@ export default async function VentasPage({
             const resumenDevoluciones = resumirDevoluciones(venta.ventas_items, devolucionesDeLaVenta);
             const marcasDevolucion = marcasDeDevolucion(devolucionesDeLaVenta, resumenDevoluciones);
             const sePuedeDevolver = !venta.anulada && !resumenDevoluciones.devueltaPorCompleto;
+            // Con una devolución pendiente o aceptada no se ofrece anular la
+            // factura (ver impideAnularVenta). La acción de anular lo vuelve a
+            // revisar por su cuenta: aquí solo se evita mostrar un botón que
+            // sabemos que va a fallar.
+            const anulacionBloqueada = impideAnularVenta(devolucionesDeLaVenta);
 
             return (
               <li key={venta.id} className="flex items-center justify-between gap-4 px-4 py-3">
@@ -482,7 +489,14 @@ export default async function VentasPage({
                       Verificar ante la DIAN
                     </a>
                   )}
-                  {facturaValidada && !yaAnulada && <BotonAnularNotaCredito ventaId={venta.id} />}
+                  {facturaValidada && !yaAnulada && !anulacionBloqueada && (
+                    <BotonAnularNotaCredito ventaId={venta.id} />
+                  )}
+                  {facturaValidada && !yaAnulada && anulacionBloqueada && (
+                    <p className="mt-1 text-xs text-gray-400" title={MENSAJE_ANULACION_CON_DEVOLUCION}>
+                      No se puede anular con nota crédito: tiene una devolución
+                    </p>
+                  )}
                   {yaAnulada && <p className="mt-1 text-xs text-gray-400">Factura anulada</p>}
                   {facturaValidada && !yaAnulada && <BotonAgregarNotaDebito ventaId={venta.id} />}
                   {notasDebitoValidadas.map((nota) => (

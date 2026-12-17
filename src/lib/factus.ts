@@ -269,7 +269,11 @@ export async function crearYValidarFacturaFactus(
 
   const cuerpo = await respuesta.json();
   if (!respuesta.ok || !cuerpo.data?.is_validated) {
-    return { exitosa: false, errores: cuerpo.data?.errors ?? cuerpo.data, data: cuerpo.data };
+    return {
+      exitosa: false,
+      errores: erroresDeRespuestaFactus(cuerpo, respuesta.status),
+      data: cuerpo.data,
+    };
   }
   return {
     exitosa: true,
@@ -330,6 +334,23 @@ export function construirItemsFactura(
       ) * 100,
     ) / 100;
   return { items, monto };
+}
+
+// Factus no siempre trae el motivo dentro de "data": un 409 ("Se encontró una
+// factura pendiente por enviar a la DIAN"), un 401 o un 500 traen solo
+// { status, message } en la raíz. Sin esto, el motivo quedaba en undefined y la
+// persona veía "Factus rechazó la factura: undefined" (descubierto 2026-12-17,
+// cuando la cuenta compartida de pruebas se bloqueó por la factura pendiente
+// de otro desarrollador). Prioridad: los errores campo por campo de Factus, lo
+// que traiga "data", el mensaje de la raíz, y por último el código HTTP.
+export function erroresDeRespuestaFactus(cuerpo: unknown, estadoHttp: number): unknown {
+  const c = cuerpo as { data?: { errors?: unknown }; message?: unknown } | null | undefined;
+  return (
+    c?.data?.errors ??
+    c?.data ??
+    (typeof c?.message === "string" && c.message ? `${c.message} (HTTP ${estadoHttp})` : null) ??
+    `Factus respondió HTTP ${estadoHttp} sin más detalle.`
+  );
 }
 
 // Factus devuelve sus errores de validación campo por campo (ej.
@@ -457,7 +478,11 @@ async function crearNotaAjusteFactus(
 
   const cuerpo = await respuesta.json();
   if (!respuesta.ok || !cuerpo.data?.is_validated) {
-    return { exitosa: false, errores: cuerpo.data?.errors ?? cuerpo.data, data: cuerpo.data };
+    return {
+      exitosa: false,
+      errores: erroresDeRespuestaFactus(cuerpo, respuesta.status),
+      data: cuerpo.data,
+    };
   }
   return {
     exitosa: true,

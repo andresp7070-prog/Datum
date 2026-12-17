@@ -35,9 +35,26 @@ type Devolucion = {
     cliente_nombre: string | null;
     monto: number;
     ventas_items: LineaVenta[];
+    facturas_electronicas: FacturaDeVenta[];
   } | null;
   devoluciones_items: ItemDevolucion[];
   cupones: { monto: number; fecha_vencimiento: string | null }[];
+};
+
+type FacturaDeVenta = {
+  numero_factus: string | null;
+  estado: string;
+  created_at: string;
+};
+
+// Las notas crédito que Datum emitió al aceptar una devolución (tabla
+// notas_credito_devoluciones) — solo las validadas.
+type NotaCreditoDevolucion = {
+  devolucion_id: string;
+  numero_factus: string | null;
+  link_publico: string | null;
+  link_qr: string | null;
+  created_at: string;
 };
 
 const etiquetaEstado: Record<string, string> = {
@@ -100,12 +117,15 @@ export default async function DevolucionesPage() {
     );
   }
 
-  // Ninguna depende de la otra — ambas solo necesitan empresa_id.
-  const [{ data, error: errorDevoluciones }, { data: catalogo }] = await Promise.all([
+  // Ninguna depende de la otra — todas solo necesitan empresa_id. Las notas
+  // crédito van en su propia consulta (y no dentro de la de devoluciones) a
+  // propósito: si esa falla, la lista de devoluciones sigue cargando y solo se
+  // pierden los enlaces a las notas (y se avisa).
+  const [{ data, error: errorDevoluciones }, { data: catalogo }, notas] = await Promise.all([
     supabase
       .from("devoluciones")
       .select(
-        "id, tipo, motivo, fecha, estado, resolucion, monto_reembolso, contacto_id, ventas ( numero_venta, cliente_nombre, monto, ventas_items ( item_id, nombre_libre, cantidad, precio_unitario ) ), devoluciones_items ( id, item_id, cantidad, estado_producto, nombre_libre, inventario_items ( nombre ) ), cupones ( monto, fecha_vencimiento )",
+        "id, tipo, motivo, fecha, estado, resolucion, monto_reembolso, contacto_id, ventas ( numero_venta, cliente_nombre, monto, ventas_items ( item_id, nombre_libre, cantidad, precio_unitario ), facturas_electronicas ( numero_factus, estado, created_at ) ), devoluciones_items ( id, item_id, cantidad, estado_producto, nombre_libre, inventario_items ( nombre ) ), cupones ( monto, fecha_vencimiento )",
       )
       .eq("empresa_id", perfil.empresa_id)
       .order("fecha", { ascending: false }),
@@ -115,6 +135,11 @@ export default async function DevolucionesPage() {
       .eq("empresa_id", perfil.empresa_id)
       .eq("tipo", "producto")
       .order("nombre"),
+    supabase
+      .from("notas_credito_devoluciones")
+      .select("devolucion_id, numero_factus, link_publico, link_qr, created_at")
+      .eq("estado", "validada")
+      .order("created_at", { ascending: false }),
   ]);
 
   if (errorDevoluciones) {
@@ -131,6 +156,12 @@ export default async function DevolucionesPage() {
   const devoluciones = ((data ?? []) as unknown as Devolucion[]).sort(
     (a, b) => ordenEstado[a.estado] - ordenEstado[b.estado],
   );
+
+  // La nota crédito más reciente (validada) de cada devolución.
+  const notaPorDevolucion = new Map<string, NotaCreditoDevolucion>();
+  for (const nota of (notas.data ?? []) as NotaCreditoDevolucion[]) {
+    if (!notaPorDevolucion.has(nota.devolucion_id)) notaPorDevolucion.set(nota.devolucion_id, nota);
+  }
 
   function formatoMoneda(valor: number) {
     return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
@@ -149,6 +180,13 @@ export default async function DevolucionesPage() {
           Nueva devolución
         </Link>
       </div>
+
+      {notas.error && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
+          No se pudieron cargar las notas crédito emitidas ({notas.error.message}). La lista de
+          devoluciones está completa, pero no se ven los enlaces a las notas.
+        </p>
+      )}
 
       {devoluciones.length === 0 ? (
         <p className="text-gray-400">Todavía no hay devoluciones registradas.</p>
@@ -169,6 +207,13 @@ export default async function DevolucionesPage() {
               productos.length > 0 && conPrecio.length === productos.length
                 ? conPrecio.reduce((suma, producto) => suma + producto.cantidad * producto.precio, 0)
                 : null;
+
+            // La factura electrónica de la venta (la validada más reciente) y la
+            // nota crédito que Datum emitió por esta devolución, si ya la emitió.
+            const facturaElectronica = (devolucion.ventas?.facturas_electronicas ?? [])
+              .filter((f) => f.estado === "validada" && f.numero_factus)
+              .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+            const notaCredito = notaPorDevolucion.get(devolucion.id);
 
             return (
               <li key={devolucion.id} className="rounded-xl border border-gray-200 p-4">
@@ -221,6 +266,54 @@ export default async function DevolucionesPage() {
                         . Lo ves en Promociones y en el perfil del cliente en CRM.
                       </p>
                     )}
+                    {facturaElectronica && devolucion.estado === "pendiente" && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        Esta venta tiene factura electrónica {facturaElectronica.numero_factus}: al
+                        aceptar la devolución con reembolso o cupón, Datum emite la nota crédito ante la
+                        DIAN.
+                      </p>
+                    )}
+                    {notaCredito && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        Nota crédito {notaCredito.numero_factus} emitida ante la DIAN
+                        {notaCredito.link_publico && (
+                          <>
+                            {" · "}
+                            <a
+                              href={notaCredito.link_publico}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="underline hover:text-gray-700"
+                            >
+                              Ver nota
+                            </a>
+                          </>
+                        )}
+                        {notaCredito.link_qr && (
+                          <>
+                            {" · "}
+                            <a
+                              href={notaCredito.link_qr}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="underline hover:text-gray-700"
+                            >
+                              Verificar ante la DIAN
+                            </a>
+                          </>
+                        )}
+                      </p>
+                    )}
+                    {!notaCredito &&
+                      !notas.error &&
+                      facturaElectronica &&
+                      devolucion.estado === "aceptada" && (
+                        <p className="mt-1 text-xs text-gray-400">
+                          {devolucion.resolucion === "cambio"
+                            ? "Un cambio de producto no genera nota crédito."
+                            : "Esta devolución no tiene una nota crédito emitida desde Datum."}
+                        </p>
+                      )}
                   </div>
                   <span
                     className={`rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap ${colorEstado[devolucion.estado]}`}
@@ -235,6 +328,7 @@ export default async function DevolucionesPage() {
                     tieneCliente={devolucion.contacto_id !== null}
                     catalogo={catalogo ?? []}
                     valorDevuelto={valorDevuelto}
+                    facturaNumero={facturaElectronica?.numero_factus ?? null}
                   />
                 )}
               </li>

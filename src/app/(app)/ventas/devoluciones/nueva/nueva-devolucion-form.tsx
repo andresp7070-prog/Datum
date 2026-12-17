@@ -33,6 +33,18 @@ const COLOR_ESTADO: Record<DevolucionPrevia["estado"], string> = {
   rechazada: "bg-red-50 text-red-700",
 };
 
+// Una venta con factura electrónica: se avisa desde el momento de registrar
+// la devolución que, al aceptarla, Datum emite la nota crédito ante la DIAN.
+export function AvisoFacturaElectronica({ numero }: { numero: string }) {
+  return (
+    <p className="mb-4 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">
+      <span className="font-medium">Esta venta tiene factura electrónica {numero}.</span> Al aceptar la
+      devolución con reembolso o cupón, Datum emite automáticamente la nota crédito ante la DIAN por lo
+      que se devuelve. Un cambio de producto no genera nota crédito.
+    </p>
+  );
+}
+
 // Lo que ya se registró de esta venta, para que quien devuelve entienda por
 // qué algunos productos ya no tienen unidades disponibles.
 function DevolucionesPrevias({ devoluciones }: { devoluciones: DevolucionPrevia[] }) {
@@ -256,6 +268,8 @@ export function NuevaDevolucionForm({
         Venta #{venta.numeroVenta ?? "—"} · {formatoFechaHora(venta.fecha)} ·{" "}
         {venta.clienteNombre ?? "Cliente sin nombre"} · {formatoMoneda(venta.monto)}
       </p>
+
+      {venta.facturaElectronica && <AvisoFacturaElectronica numero={venta.facturaElectronica.numero} />}
 
       <DevolucionesPrevias devoluciones={venta.devolucionesPrevias} />
 

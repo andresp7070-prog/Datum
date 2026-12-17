@@ -14,6 +14,10 @@ import {
   type EstadoDevolucion,
   type TipoDevolucion,
 } from "@/lib/devoluciones";
+import {
+  emitirNotaCreditoDeDevolucion,
+  type NotaCreditoEmitida,
+} from "@/lib/nota-credito-devolucion";
 
 export type ItemVentaEncontrado = {
   ventaItemId: string;
@@ -50,6 +54,10 @@ export type VentaEncontrada = {
   devueltaPorCompleto: boolean;
   devolucionesPrevias: DevolucionPrevia[];
   items: ItemVentaEncontrado[];
+  // La factura electrónica validada de la venta, si la tiene: al aceptar la
+  // devolución con reembolso o cupón, Datum emite su nota crédito. Es solo el
+  // aviso — la acción de aceptar lo vuelve a revisar por su cuenta.
+  facturaElectronica: { numero: string } | null;
 };
 
 type DevolucionConDatos = DevolucionDeVenta & { id: string; fecha: string };
@@ -155,6 +163,17 @@ export async function buscarVentaParaDevolucion(input: {
     };
   });
 
+  // Consulta APARTE y no fatal, a propósito: si falla, la pantalla sigue
+  // funcionando y solo se pierde el aviso de la factura electrónica.
+  const { data: factura } = await supabase
+    .from("facturas_electronicas")
+    .select("numero_factus")
+    .eq("venta_id", venta.id)
+    .eq("estado", "validada")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   return {
     error: null,
     venta: {
@@ -173,6 +192,7 @@ export async function buscarVentaParaDevolucion(input: {
         fecha: d.fecha,
       })),
       items,
+      facturaElectronica: factura?.numero_factus ? { numero: factura.numero_factus } : null,
     },
   };
 }
@@ -300,7 +320,11 @@ export async function resolverDevolucion(input: {
   cantidadCambio?: number;
   cuponMonto?: number;
   cuponVencimiento?: string;
-}): Promise<{ error: string | null }> {
+}): Promise<{
+  error: string | null;
+  // Solo cuando la venta tenía factura electrónica y se emitió su nota crédito.
+  notaCredito?: { numero: string; linkPublico: string; linkQr: string };
+}> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -332,6 +356,36 @@ export async function resolverDevolucion(input: {
     if (ventaDeLaDevolucion?.anulada) return { error: MENSAJE_ACEPTAR_EN_VENTA_ANULADA };
   }
 
+  // Si la venta tiene factura electrónica, aceptar la devolución con reembolso
+  // o con cupón exige emitir ANTES la nota crédito por lo devuelto (ver
+  // src/lib/nota-credito-devolucion.ts). Un cambio de producto no la genera:
+  // el producto de reemplazo todavía no se factura en Datum. Una venta sin
+  // factura electrónica sigue exactamente igual que siempre (nota = null).
+  let nota: NotaCreditoEmitida | null = null;
+  if (
+    input.estado === "aceptada" &&
+    (input.resolucion === "reembolso" || input.resolucion === "cupon")
+  ) {
+    const { data: perfil } = await supabase
+      .from("perfiles")
+      .select("empresa_id")
+      .eq("id", user.id)
+      .single();
+    if (!perfil?.empresa_id) return { error: "Tu usuario no tiene una empresa asignada." };
+
+    const resultado = await emitirNotaCreditoDeDevolucion(
+      supabase,
+      perfil.empresa_id,
+      input.devolucionId,
+      {
+        resolucion: input.resolucion,
+        monto: input.resolucion === "cupon" ? input.cuponMonto : input.montoReembolso,
+      },
+    );
+    if (!resultado.ok) return { error: resultado.error };
+    nota = resultado.nota;
+  }
+
   const { error } = await supabase.rpc("resolver_devolucion", {
     p_devolucion_id: input.devolucionId,
     p_estado: input.estado,
@@ -343,10 +397,21 @@ export async function resolverDevolucion(input: {
     p_cupon_vencimiento: input.cuponVencimiento ?? null,
   });
 
-  if (error) return { error: error.message };
+  if (error) {
+    // La nota ante la DIAN ya no se puede deshacer: se dice claro que ya
+    // existe y que reintentar no emite otra.
+    if (nota) {
+      return {
+        error: `La nota crédito ${nota.numero} ya quedó emitida ante la DIAN, pero no se pudo aceptar la devolución: ${error.message}. Corrige eso y vuelve a confirmar: Datum no emitirá otra nota crédito.`,
+      };
+    }
+    return { error: error.message };
+  }
 
   revalidatePath("/ventas/devoluciones");
   // Pasar de pendiente a aceptada/rechazada cambia la marca en el Historial.
   revalidatePath("/ventas");
-  return { error: null };
+  return nota
+    ? { error: null, notaCredito: { numero: nota.numero, linkPublico: nota.linkPublico, linkQr: nota.linkQr } }
+    : { error: null };
 }

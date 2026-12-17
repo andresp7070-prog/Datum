@@ -4608,6 +4608,64 @@ create policy "ver mis notas debito electronicas" on notas_debito_electronicas
   );
 
 -- ============================================================
+-- NOTAS CRÉDITO POR DEVOLUCIÓN (agregado 2026-12-17)
+-- ============================================================
+-- Al ACEPTAR una devolución o garantía (con reembolso o cupón) de una venta
+-- que tiene factura electrónica validada, Datum emite solo la nota crédito
+-- ante la DIAN por lo que se devuelve (concepto 1 del catálogo de la DIAN:
+-- "Devolución parcial de los bienes") — ver resolverDevolucion() en
+-- src/app/(app)/ventas/devoluciones/actions.ts. Es una tabla APARTE de
+-- notas_credito_electronicas a propósito: esa es solo para ANULAR la factura
+-- completa (una sola por factura, y el Historial de Ventas y la acción de
+-- anular la leen asumiendo exactamente eso), y mezclar notas parciales ahí
+-- haría que una nota por una devolución se viera como "Factura anulada".
+--
+-- Mismo criterio de intentos que facturas_electronicas: si Factus rechaza
+-- una nota, esa fila queda 'rechazada' (para no perder el historial) y el
+-- reintento siguiente es una fila nueva con otro reference_code. El id de
+-- la fila ES el reference_code que se le manda a Factus: si un intento
+-- queda sin respuesta (se cae la conexión), la fila sigue 'pendiente' y el
+-- siguiente intento la reutiliza, así Factus devuelve la misma nota en vez
+-- de emitir una repetida. El índice único de abajo asegura que una
+-- devolución nunca tenga dos notas vivas (pendiente o validada) a la vez,
+-- aunque dos peticiones lleguen al mismo tiempo.
+create table if not exists notas_credito_devoluciones (
+  id uuid primary key default gen_random_uuid(),
+  devolucion_id uuid references devoluciones(id) not null,
+  factura_electronica_id uuid references facturas_electronicas(id) not null,
+  numero_factus text,
+  -- Código Único de Documento Electrónico (el "CUFE" de una nota).
+  cude text,
+  estado text not null default 'pendiente' check (estado in ('pendiente','validada','rechazada')),
+  -- Total de la nota (con IVA si la empresa es responsable), el mismo que se
+  -- le mandó a Factus como valor de pago.
+  monto numeric(12,2),
+  link_publico text,
+  link_qr text,
+  mensaje_error text,
+  created_at timestamptz not null default now()
+);
+
+alter table notas_credito_devoluciones enable row level security;
+
+create index if not exists notas_credito_devoluciones_devolucion_id_idx
+  on notas_credito_devoluciones (devolucion_id);
+
+create index if not exists notas_credito_devoluciones_factura_id_idx
+  on notas_credito_devoluciones (factura_electronica_id);
+
+create unique index if not exists notas_credito_devoluciones_una_viva_idx
+  on notas_credito_devoluciones (devolucion_id)
+  where estado in ('pendiente','validada');
+
+drop policy if exists "ver mis notas credito de devoluciones" on notas_credito_devoluciones;
+create policy "ver mis notas credito de devoluciones" on notas_credito_devoluciones
+  for all using (
+    devolucion_id in (select id from devoluciones where empresa_id = mi_empresa_id())
+    or es_admin()
+  );
+
+-- ============================================================
 -- VENTAS ANULADAS POR NOTA CRÉDITO (agregado 2026-11-25)
 -- ============================================================
 -- Hasta ahora, anular una factura con nota crédito (o agregarle una nota

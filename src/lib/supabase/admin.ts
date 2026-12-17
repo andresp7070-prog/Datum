@@ -2,7 +2,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 
 // Se salta Row Level Security a propósito — usarlo con cuidado, solo desde
 // código de servidor, y solo cuando de verdad no hay ninguna sesión con la
-// que autenticar la operación. Ocho usos legítimos hoy:
+// que autenticar la operación. Nueve usos legítimos hoy:
 // 1. El formulario público de agendamiento de la landing (src/lib/agendar.ts):
 //    un visitante sin cuenta en Datum agenda una reunión, así que no hay
 //    sesión de usuario posible — se usa este cliente, con mucho cuidado, solo
@@ -56,6 +56,14 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 //    hay sesión (la de quien registra la venta), pero esta tabla en
 //    particular siempre exige la llave de servicio, sin importar quién
 //    pregunte.
+// 9. Las notas crédito y débito de una factura ya emitida: anular con nota
+//    crédito y agregar una nota débito (src/app/(app)/ventas/actions.ts) y,
+//    desde 2026-12-17, la nota crédito que se emite sola al aceptar una
+//    devolución de una venta facturada (src/lib/nota-credito-devolucion.ts).
+//    Mismo motivo que 7 y 8: solo para leer las credenciales de Factus de la
+//    empresa en integraciones_factus. Lo demás de la nota crédito por
+//    devolución (leer la factura, crear y actualizar su fila) va con la
+//    sesión normal de la persona — RLS ya la limita a su empresa.
 // Nunca importar esto desde un componente de cliente. Si se usa desde una
 // ruta pública que recibe peticiones de un usuario final sin sesión (como el
 // caso 2), esa ruta debe validar cuidadosamente su propia entrada — este

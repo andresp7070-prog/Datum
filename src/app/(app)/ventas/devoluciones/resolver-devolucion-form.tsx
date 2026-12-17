@@ -17,16 +17,49 @@ function formatoMoneda(valor: number) {
   return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
 }
 
+// Lo que se le dice a quien acepta una devolución de una venta con factura
+// electrónica: con reembolso o cupón, Datum emite solo la nota crédito ante la
+// DIAN antes de aceptarla; con un cambio de producto no hay nota.
+export function AvisoNotaCredito({
+  facturaNumero,
+  resolucion,
+  valorDevuelto,
+}: {
+  facturaNumero: string;
+  resolucion: "reembolso" | "cambio" | "cupon";
+  valorDevuelto: number | null;
+}) {
+  if (resolucion === "cambio") {
+    return (
+      <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
+        Esta venta tiene factura electrónica {facturaNumero}. Un cambio de producto no genera nota
+        crédito: Datum todavía no factura el producto de reemplazo.
+      </p>
+    );
+  }
+  return (
+    <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
+      Esta venta tiene factura electrónica {facturaNumero}. Al confirmar, Datum emite automáticamente la
+      nota crédito ante la DIAN
+      {valorDevuelto !== null && ` por lo devuelto (${formatoMoneda(valorDevuelto)})`} y después acepta
+      la devolución. Si Factus rechaza la nota, la devolución sigue pendiente y no se mueve nada.
+    </p>
+  );
+}
+
 export function ResolverDevolucionForm({
   devolucionId,
   tieneCliente,
   catalogo,
   valorDevuelto,
+  facturaNumero,
 }: {
   devolucionId: string;
   tieneCliente: boolean;
   catalogo: ItemCatalogo[];
   valorDevuelto: number | null;
+  // Número de la factura electrónica validada de la venta, si la tiene.
+  facturaNumero: string | null;
 }) {
   const router = useRouter();
 
@@ -109,6 +142,9 @@ export function ResolverDevolucionForm({
     }
   }
 
+  // Con factura electrónica, aceptar con reembolso o cupón emite la nota crédito.
+  const emiteNota = Boolean(facturaNumero) && resolucion !== "cambio";
+
   if (!decision) {
     return (
       <div className="mt-3 flex gap-2 border-t border-gray-200 pt-3">
@@ -168,6 +204,14 @@ export function ResolverDevolucionForm({
               Valor de lo devuelto: {formatoMoneda(valorDevuelto)}. Ya está escrito como monto, puedes
               cambiarlo.
             </p>
+          )}
+
+          {facturaNumero && (
+            <AvisoNotaCredito
+              facturaNumero={facturaNumero}
+              resolucion={resolucion}
+              valorDevuelto={valorDevuelto}
+            />
           )}
 
           {resolucion === "reembolso" && (
@@ -255,7 +299,13 @@ export function ResolverDevolucionForm({
           disabled={guardando}
           className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50"
         >
-          {guardando ? "Guardando..." : "Confirmar"}
+          {guardando
+            ? decision === "aceptada" && emiteNota
+              ? "Emitiendo nota crédito..."
+              : "Guardando..."
+            : decision === "aceptada" && emiteNota
+              ? "Confirmar y emitir nota crédito"
+              : "Confirmar"}
         </button>
         <button
           type="button"

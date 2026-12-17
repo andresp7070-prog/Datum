@@ -169,6 +169,81 @@ export function validarPedidoDeDevolucion(
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Nota crédito por una devolución (ver CLAUDE.md, "Devoluciones y garantías"):
+// al aceptar una devolución de una venta con factura electrónica, Datum emite
+// la nota crédito por lo que se devuelve. Esto calcula QUÉ se acredita: una
+// línea por producto devuelto, con las unidades devueltas y lo que pagó el
+// cliente por cada una.
+//
+// El precio es el promedio ponderado de las líneas de la venta donde aparece
+// ese producto — el mismo que ya muestra la pantalla de Devoluciones como
+// "Valor de lo devuelto" — porque un mismo producto puede venir en más de una
+// línea (ej. un 2x1: una a precio completo y otra en $0) y devolver una unidad
+// de ahí vale la mitad, no el precio completo.
+// ---------------------------------------------------------------------------
+export type LineaVentaConPrecio = {
+  id: string;
+  item_id: string | null;
+  nombre_libre: string | null;
+  cantidad: number | string;
+  precio_unitario: number | string;
+};
+
+export type LineaDeNotaCredito = {
+  // Una de las líneas de la venta donde aparece el producto (la primera) —
+  // sirve de referencia del ítem en el documento, igual que en la factura.
+  id: string;
+  item_id: string | null;
+  nombre_libre: string | null;
+  cantidad: number;
+  precio_unitario: number;
+};
+
+export function lineasDeNotaCredito(
+  lineasVenta: LineaVentaConPrecio[],
+  devueltos: LineaVendida[],
+): { lineas: LineaDeNotaCredito[]; sinIdentificar: boolean } {
+  const lineasPorProducto = new Map<string, LineaVentaConPrecio[]>();
+  for (const linea of lineasVenta) {
+    const clave = claveDeProducto(linea.item_id, linea.nombre_libre);
+    if (!clave) continue;
+    lineasPorProducto.set(clave, [...(lineasPorProducto.get(clave) ?? []), linea]);
+  }
+
+  // Algo devuelto que no se puede atribuir a un producto de la venta (sin ítem
+  // ni nombre, o que ya no está en la venta): no se adivina su valor.
+  let sinIdentificar = devueltos.some((fila) => !claveDeProducto(fila.item_id, fila.nombre_libre));
+
+  const lineas: LineaDeNotaCredito[] = [];
+  for (const [clave, cantidad] of sumarPorProducto(devueltos)) {
+    const delProducto = lineasPorProducto.get(clave);
+    if (!delProducto) {
+      sinIdentificar = true;
+      continue;
+    }
+    const unidades = delProducto.reduce((suma, linea) => suma + Number(linea.cantidad), 0);
+    const pagado = delProducto.reduce(
+      (suma, linea) => suma + Number(linea.cantidad) * Number(linea.precio_unitario),
+      0,
+    );
+    const precio = unidades > 0 ? pagado / unidades : 0;
+    // Lo que el cliente no pagó (un regalo, la unidad gratis de un 2x1) no se
+    // acredita: no hay nada que devolverle ni que restar de la factura.
+    if (!(precio > 0) || !(cantidad > 0)) continue;
+
+    const primera = delProducto[0];
+    lineas.push({
+      id: primera.id,
+      item_id: primera.item_id,
+      nombre_libre: primera.nombre_libre,
+      cantidad,
+      precio_unitario: precio,
+    });
+  }
+  return { lineas, sinIdentificar };
+}
+
 export type MarcaDevolucion = {
   texto: string;
   tono: EstadoDevolucion;

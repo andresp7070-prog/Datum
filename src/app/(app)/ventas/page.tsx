@@ -11,6 +11,11 @@ import {
   sumarDias,
 } from "@/lib/fecha";
 import { leerTodas } from "@/lib/leer-todas";
+import {
+  marcasDeDevolucion,
+  resumirDevoluciones,
+  type DevolucionDeVenta,
+} from "@/lib/devoluciones";
 import { VentasTabs } from "./ventas-tabs";
 import { BotonAnularNotaCredito } from "./boton-anular-nota-credito";
 import { BotonAgregarNotaDebito } from "./boton-agregar-nota-debito";
@@ -24,10 +29,18 @@ import {
 } from "./consulta-ventas";
 
 type ItemLinea = {
+  item_id: string | null;
   cantidad: number;
   nombre_libre: string | null;
   inventario_items: { nombre: string } | null;
 };
+
+// Colores de la marca de devolución — los mismos de la lista de Devoluciones.
+const COLOR_MARCA_DEVOLUCION = {
+  pendiente: "bg-amber-50 text-amber-700",
+  aceptada: "bg-green-50 text-green-700",
+  rechazada: "bg-red-50 text-red-700",
+} as const;
 
 type NotaCreditoElectronica = {
   estado: string;
@@ -135,7 +148,7 @@ export default async function VentasPage({
   let consultaLista = supabase
     .from("ventas")
     .select(
-      "id, numero_venta, fecha, monto, anulada, importada, cliente_nombre, metodo_pago, ventas_items ( cantidad, nombre_libre, inventario_items ( nombre ) ), facturas_electronicas ( estado, link_publico, link_qr, created_at, notas_credito_electronicas ( estado, created_at ), notas_debito_electronicas ( estado, numero_factus, link_publico, created_at ) )",
+      "id, numero_venta, fecha, monto, anulada, importada, cliente_nombre, metodo_pago, ventas_items ( item_id, cantidad, nombre_libre, inventario_items ( nombre ) ), facturas_electronicas ( estado, link_publico, link_qr, created_at, notas_credito_electronicas ( estado, created_at ), notas_debito_electronicas ( estado, numero_factus, link_publico, created_at ) )",
       { count: "exact" },
     )
     .eq("empresa_id", empresaId)
@@ -201,6 +214,35 @@ export default async function VentasPage({
     redirect(enlacePagina(totalPaginas));
   }
   const pagina = Math.min(paginaPedida, totalPaginas);
+
+  // Marca de devolución de cada venta de esta página. Va en una consulta
+  // aparte — y no dentro de la de ventas — a propósito: si esta falla, el
+  // Historial sigue cargando normal, solo sin las marcas (y avisa).
+  const devolucionesPorVenta = new Map<string, DevolucionDeVenta[]>();
+  let errorMarcasDevolucion: string | null = null;
+  if (ventas.length > 0) {
+    const { data: devolucionesData, error: errorDevoluciones } = await supabase
+      .from("devoluciones")
+      .select("venta_id, tipo, estado, devoluciones_items ( item_id, nombre_libre, cantidad )")
+      .eq("empresa_id", empresaId)
+      .in(
+        "venta_id",
+        ventas.map((venta) => venta.id),
+      );
+
+    if (errorDevoluciones) {
+      errorMarcasDevolucion = errorDevoluciones.message;
+    } else {
+      const filas = (devolucionesData ?? []) as unknown as (DevolucionDeVenta & {
+        venta_id: string;
+      })[];
+      for (const fila of filas) {
+        const lista = devolucionesPorVenta.get(fila.venta_id) ?? [];
+        lista.push(fila);
+        devolucionesPorVenta.set(fila.venta_id, lista);
+      }
+    }
+  }
 
   const paramsCsv = parametrosDelFiltro(filtro).toString();
   const enlaceCsv = paramsCsv ? `/ventas/exportar?${paramsCsv}` : "/ventas/exportar";
@@ -330,6 +372,13 @@ export default async function VentasPage({
         </div>
       )}
 
+      {errorMarcasDevolucion && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
+          No se pudo revisar qué ventas tienen devolución ({errorMarcasDevolucion}). La lista de
+          ventas está completa, pero no se ven las marcas.
+        </p>
+      )}
+
       {ventas.length === 0 ? (
         <p className="text-gray-400">
           {filtro.modo === "todo"
@@ -367,6 +416,14 @@ export default async function VentasPage({
               .filter((n) => n.estado === "validada")
               .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
+            // Devoluciones de esta venta: la marca que se ve junto al nombre, y
+            // si todavía queda algo por devolver (una venta anulada con nota
+            // crédito no se puede devolver — ya devolvió su inventario).
+            const devolucionesDeLaVenta = devolucionesPorVenta.get(venta.id) ?? [];
+            const resumenDevoluciones = resumirDevoluciones(venta.ventas_items, devolucionesDeLaVenta);
+            const marcasDevolucion = marcasDeDevolucion(devolucionesDeLaVenta, resumenDevoluciones);
+            const sePuedeDevolver = !venta.anulada && !resumenDevoluciones.devueltaPorCompleto;
+
             return (
               <li key={venta.id} className="flex items-center justify-between gap-4 px-4 py-3">
                 <div>
@@ -380,6 +437,15 @@ export default async function VentasPage({
                         Venta importada
                       </span>
                     )}
+                    {marcasDevolucion.map((marca) => (
+                      <Link
+                        key={marca.texto}
+                        href="/ventas/devoluciones"
+                        className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-medium ${COLOR_MARCA_DEVOLUCION[marca.tono]}`}
+                      >
+                        {marca.texto}
+                      </Link>
+                    ))}
                   </p>
                   <p className="text-xs text-gray-400">{formatoFechaHora(venta.fecha)}</p>
                   <p className="mt-1 text-xs text-gray-500">{productos || "Sin productos"}</p>
@@ -430,12 +496,17 @@ export default async function VentasPage({
                       Ver nota débito {nota.numero_factus}
                     </a>
                   ))}
-                  <Link
-                    href={`/ventas/devoluciones/nueva?ventaId=${venta.id}`}
-                    className="mt-1 block text-xs text-gray-400 underline hover:text-gray-600"
-                  >
-                    Devolución
-                  </Link>
+                  {sePuedeDevolver && (
+                    <Link
+                      href={`/ventas/devoluciones/nueva?ventaId=${venta.id}`}
+                      className="mt-1 block text-xs text-gray-400 underline hover:text-gray-600"
+                    >
+                      {resumenDevoluciones.hayActivas ? "Devolver el resto" : "Devolución"}
+                    </Link>
+                  )}
+                  {!venta.anulada && resumenDevoluciones.devueltaPorCompleto && (
+                    <p className="mt-1 text-xs text-gray-400">Devuelta por completo</p>
+                  )}
                 </div>
               </li>
             );

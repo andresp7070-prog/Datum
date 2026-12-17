@@ -2,6 +2,17 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  MENSAJE_VENTA_ANULADA,
+  claveDeProducto,
+  disponiblePorLinea,
+  resumirDevoluciones,
+  validarPedidoDeDevolucion,
+  type DevolucionDeVenta,
+  type EstadoDevolucion,
+  type TipoDevolucion,
+} from "@/lib/devoluciones";
 
 export type ItemVentaEncontrado = {
   ventaItemId: string;
@@ -10,6 +21,18 @@ export type ItemVentaEncontrado = {
   nombre: string;
   cantidad: number;
   precioUnitario: number;
+  // Unidades de este producto que ya van en otra devolución de esta venta
+  // (pendiente o aceptada — una rechazada no cuenta).
+  yaDevuelto: number;
+  // Cuántas unidades se pueden devolver todavía desde esta línea.
+  disponible: number;
+};
+
+export type DevolucionPrevia = {
+  id: string;
+  tipo: TipoDevolucion;
+  estado: EstadoDevolucion;
+  fecha: string;
 };
 
 export type VentaEncontrada = {
@@ -19,8 +42,35 @@ export type VentaEncontrada = {
   monto: number;
   clienteNombre: string | null;
   contactoId: string | null;
+  // Una venta anulada con nota crédito ya devolvió todo su inventario al
+  // anularse (ver anular_venta() en schema.sql) — devolverla otra vez
+  // sumaría esas unidades dos veces.
+  anulada: boolean;
+  devueltaPorCompleto: boolean;
+  devolucionesPrevias: DevolucionPrevia[];
   items: ItemVentaEncontrado[];
 };
+
+type DevolucionConDatos = DevolucionDeVenta & { id: string; fecha: string };
+
+// Las devoluciones de una venta que cuentan para saber qué ya se devolvió.
+// Trae también las rechazadas (para mostrarlas en la pantalla); la regla de
+// src/lib/devoluciones.ts es la que decide cuáles no suman.
+async function cargarDevolucionesDeVenta(
+  supabase: SupabaseClient,
+  empresaId: string,
+  ventaId: string,
+): Promise<{ error: string | null; devoluciones: DevolucionConDatos[] }> {
+  const { data, error } = await supabase
+    .from("devoluciones")
+    .select("id, tipo, estado, fecha, devoluciones_items ( item_id, nombre_libre, cantidad )")
+    .eq("empresa_id", empresaId)
+    .eq("venta_id", ventaId)
+    .order("fecha", { ascending: false });
+
+  if (error) return { error: error.message, devoluciones: [] };
+  return { error: null, devoluciones: (data ?? []) as unknown as DevolucionConDatos[] };
+}
 
 export async function buscarVentaParaDevolucion(input: {
   ventaId?: string;
@@ -42,7 +92,7 @@ export async function buscarVentaParaDevolucion(input: {
   let query = supabase
     .from("ventas")
     .select(
-      "id, numero_venta, fecha, monto, cliente_nombre, contacto_id, ventas_items ( id, item_id, cantidad, nombre_libre, precio_unitario, inventario_items ( nombre ) )",
+      "id, numero_venta, fecha, monto, anulada, cliente_nombre, contacto_id, ventas_items ( id, item_id, cantidad, nombre_libre, precio_unitario, inventario_items ( nombre ) )",
     )
     .eq("empresa_id", perfil.empresa_id);
 
@@ -73,14 +123,36 @@ export async function buscarVentaParaDevolucion(input: {
     inventario_items: { nombre: string } | null;
   };
 
-  const items = (venta.ventas_items as unknown as ItemLinea[]).map((linea) => ({
-    ventaItemId: linea.id,
-    itemId: linea.item_id,
-    nombreLibre: linea.nombre_libre,
-    nombre: linea.inventario_items?.nombre ?? linea.nombre_libre ?? "Producto eliminado",
-    cantidad: Number(linea.cantidad),
-    precioUnitario: Number(linea.precio_unitario),
-  }));
+  // Sin saber qué ya se devolvió no se puede dejar registrar otra con
+  // seguridad — mejor avisar que mostrar el formulario "a ciegas".
+  const { error: errorPrevias, devoluciones } = await cargarDevolucionesDeVenta(
+    supabase,
+    perfil.empresa_id,
+    venta.id,
+  );
+  if (errorPrevias) {
+    return {
+      error: `No se pudieron revisar las devoluciones anteriores de esta venta: ${errorPrevias}`,
+    };
+  }
+
+  const lineas = venta.ventas_items as unknown as ItemLinea[];
+  const resumen = resumirDevoluciones(lineas, devoluciones);
+  const disponibles = disponiblePorLinea(lineas, resumen);
+
+  const items = lineas.map((linea, indice) => {
+    const clave = claveDeProducto(linea.item_id, linea.nombre_libre);
+    return {
+      ventaItemId: linea.id,
+      itemId: linea.item_id,
+      nombreLibre: linea.nombre_libre,
+      nombre: linea.inventario_items?.nombre ?? linea.nombre_libre ?? "Producto eliminado",
+      cantidad: Number(linea.cantidad),
+      precioUnitario: Number(linea.precio_unitario),
+      yaDevuelto: clave ? (resumen.devuelto.get(clave) ?? 0) : 0,
+      disponible: disponibles[indice],
+    };
+  });
 
   return {
     error: null,
@@ -91,6 +163,14 @@ export async function buscarVentaParaDevolucion(input: {
       monto: Number(venta.monto),
       clienteNombre: venta.cliente_nombre,
       contactoId: venta.contacto_id,
+      anulada: Boolean(venta.anulada),
+      devueltaPorCompleto: resumen.devueltaPorCompleto,
+      devolucionesPrevias: devoluciones.map((d) => ({
+        id: d.id,
+        tipo: d.tipo,
+        estado: d.estado,
+        fecha: d.fecha,
+      })),
       items,
     },
   };
@@ -102,6 +182,68 @@ export type ItemDevolucionInput = {
   cantidad: number;
   estadoProducto: "buen_estado" | "danado";
 };
+
+// La regla "no se devuelve dos veces lo mismo" vive acá (en el servidor) y no
+// en la función de la base de datos: así no hace falta correr nada a mano en
+// Supabase y la lógica de negocio se queda en el código propio. Devuelve el
+// mensaje de error, o null si la devolución se puede registrar.
+async function revisarDevolucion(
+  supabase: SupabaseClient,
+  empresaId: string,
+  input: { ventaId: string; items: ItemDevolucionInput[] },
+): Promise<string | null> {
+  if (input.items.length === 0) return "Elige al menos un producto de esta venta.";
+  if (input.items.some((item) => !(item.cantidad > 0))) {
+    return "La cantidad de cada producto debe ser mayor a cero.";
+  }
+
+  const { data: venta, error: errorVenta } = await supabase
+    .from("ventas")
+    .select("id, anulada, ventas_items ( item_id, nombre_libre, cantidad, inventario_items ( nombre ) )")
+    .eq("id", input.ventaId)
+    .eq("empresa_id", empresaId)
+    .maybeSingle();
+
+  if (errorVenta) return `No se pudo revisar la venta: ${errorVenta.message}`;
+  if (!venta) return "No se encontró la venta que se quiere devolver.";
+  if (venta.anulada) return MENSAJE_VENTA_ANULADA;
+
+  const { error: errorPrevias, devoluciones } = await cargarDevolucionesDeVenta(
+    supabase,
+    empresaId,
+    venta.id,
+  );
+  if (errorPrevias) {
+    return `No se pudieron revisar las devoluciones anteriores de esta venta: ${errorPrevias}`;
+  }
+
+  type LineaConNombre = {
+    item_id: string | null;
+    nombre_libre: string | null;
+    cantidad: number;
+    inventario_items: { nombre: string } | null;
+  };
+  const lineas = venta.ventas_items as unknown as LineaConNombre[];
+  const resumen = resumirDevoluciones(lineas, devoluciones);
+
+  const nombres = new Map<string, string>();
+  for (const linea of lineas) {
+    const clave = claveDeProducto(linea.item_id, linea.nombre_libre);
+    if (clave && !nombres.has(clave)) {
+      nombres.set(clave, linea.inventario_items?.nombre ?? linea.nombre_libre ?? "Producto");
+    }
+  }
+
+  return validarPedidoDeDevolucion(
+    input.items.map((item) => ({
+      itemId: item.itemId,
+      nombreLibre: item.nombreLibre,
+      cantidad: item.cantidad,
+    })),
+    resumen,
+    nombres,
+  );
+}
 
 export async function registrarDevolucion(input: {
   ventaId: string;
@@ -123,6 +265,9 @@ export async function registrarDevolucion(input: {
     .single();
   if (!perfil?.empresa_id) return { error: "Tu usuario no tiene una empresa asignada." };
 
+  const problema = await revisarDevolucion(supabase, perfil.empresa_id, input);
+  if (problema) return { error: problema };
+
   const { data: devolucionId, error } = await supabase.rpc("registrar_devolucion", {
     p_empresa_id: perfil.empresa_id,
     p_venta_id: input.ventaId,
@@ -140,6 +285,8 @@ export async function registrarDevolucion(input: {
   if (error) return { error: error.message };
 
   revalidatePath("/ventas/devoluciones");
+  // El Historial muestra la marca de devolución de cada venta.
+  revalidatePath("/ventas");
   return { error: null, devolucionId: devolucionId as string };
 }
 
@@ -173,5 +320,7 @@ export async function resolverDevolucion(input: {
   if (error) return { error: error.message };
 
   revalidatePath("/ventas/devoluciones");
+  // Pasar de pendiente a aceptada/rechazada cambia la marca en el Historial.
+  revalidatePath("/ventas");
   return { error: null };
 }

@@ -2473,10 +2473,24 @@ begin
       raise exception 'Elige cómo se resuelve: reembolso, cambio o cupón.';
     end if;
 
+    -- Cada producto devuelto en buen estado entra al inventario UNA sola vez.
+    -- El costo es el promedio ponderado de lo que costó ese producto en las
+    -- líneas de la venta original (v2026-12-17: antes se unía línea por línea
+    -- con ventas_items, y un producto que aparece en dos líneas de la venta —
+    -- como un 2x1 — entraba dos veces al inventario por cada unidad devuelta).
     for v_item in
-      select di.item_id, di.cantidad, vi.costo_unitario
+      select di.item_id,
+             di.cantidad,
+             (
+               select coalesce(
+                 sum(vi.cantidad * vi.costo_unitario)
+                   / nullif(sum(vi.cantidad) filter (where vi.costo_unitario is not null), 0),
+                 0)
+               from ventas_items vi
+               where vi.venta_id = v_devolucion.venta_id
+                 and vi.item_id = di.item_id
+             ) as costo_unitario
       from devoluciones_items di
-      left join ventas_items vi on vi.venta_id = v_devolucion.venta_id and vi.item_id = di.item_id
       where di.devolucion_id = p_devolucion_id
         and di.estado_producto = 'buen_estado'
         and di.item_id is not null

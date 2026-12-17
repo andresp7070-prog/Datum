@@ -724,7 +724,7 @@ export function NuevaVentaForm({
               onChange={(e) => setFacturarElectronicamente(e.target.checked)}
               className="mt-0.5"
             />
-            <span>Facturar electrónicamente (DIAN) — $99 COP por esta venta.</span>
+            <span>Facturar electrónicamente (DIAN)</span>
           </label>
           {facturarElectronicamente && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">

@@ -2478,6 +2478,14 @@ begin
     -- líneas de la venta original (v2026-12-17: antes se unía línea por línea
     -- con ventas_items, y un producto que aparece en dos líneas de la venta —
     -- como un 2x1 — entraba dos veces al inventario por cada unidad devuelta).
+    -- Un SERVICIO no maneja stock, así que devolverlo no le suma nada —
+    -- mismo criterio que anular_venta() y deshacer_venta() (v2026-12-17:
+    -- antes, un servicio devuelto en buen estado quedaba con inventario de
+    -- más). Se excluye solo lo que se sabe que es un servicio, en vez de exigir
+    -- que sea un producto: así, si por las reglas de seguridad quien resuelve
+    -- no pudiera ver un producto (perfil limitado a un punto de venta), sigue
+    -- fallando con error como siempre, en vez de aceptar la devolución sin
+    -- devolver nada al inventario.
     for v_item in
       select di.item_id,
              di.cantidad,
@@ -2494,6 +2502,10 @@ begin
       where di.devolucion_id = p_devolucion_id
         and di.estado_producto = 'buen_estado'
         and di.item_id is not null
+        and not exists (
+          select 1 from inventario_items srv
+          where srv.id = di.item_id and srv.tipo = 'servicio'
+        )
     loop
       insert into inventario_lotes (item_id, cantidad_disponible, costo_unitario)
       values (v_item.item_id, v_item.cantidad, coalesce(v_item.costo_unitario, 0));

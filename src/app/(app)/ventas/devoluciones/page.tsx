@@ -171,11 +171,18 @@ export default async function DevolucionesPage() {
     <div>
       <VentasTabs />
 
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">Devoluciones y garantías</h1>
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-lg font-semibold text-gray-900">Devoluciones y garantías</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Este es el historial. Cada devolución se registra de una vez con «Nueva devolución» (o
+            desde una venta del Historial): vuelve el inventario, se le responde al cliente y, si la
+            venta tiene factura electrónica, se emite la nota crédito.
+          </p>
+        </div>
         <Link
           href="/ventas/devoluciones/nueva"
-          className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+          className="rounded-lg bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-white hover:bg-accent-hover"
         >
           Nueva devolución
         </Link>
@@ -323,13 +330,19 @@ export default async function DevolucionesPage() {
                 </div>
 
                 {devolucion.estado === "pendiente" && (
-                  <ResolverDevolucionForm
-                    devolucionId={devolucion.id}
-                    tieneCliente={devolucion.contacto_id !== null}
-                    catalogo={catalogo ?? []}
-                    valorDevuelto={valorDevuelto}
-                    facturaNumero={facturaElectronica?.numero_factus ?? null}
-                  />
+                  <>
+                    <p className="mt-3 text-xs text-gray-500">
+                      Quedó pendiente de resolver (viene de antes, o algo falló al terminarla). Acéptala
+                      con reembolso, cambio o cupón, o recházala si ya no aplica.
+                    </p>
+                    <ResolverDevolucionForm
+                      devolucionId={devolucion.id}
+                      tieneCliente={devolucion.contacto_id !== null}
+                      catalogo={catalogo ?? []}
+                      valorDevuelto={valorDevuelto}
+                      facturaNumero={facturaElectronica?.numero_factus ?? null}
+                    />
+                  </>
                 )}
               </li>
             );

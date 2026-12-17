@@ -244,6 +244,38 @@ export function lineasDeNotaCredito(
   return { lineas, sinIdentificar };
 }
 
+// ---------------------------------------------------------------------------
+// Cuánto vale lo que se devuelve, y el tope de un reembolso o un cupón.
+//
+// Es la misma cuenta de "Valor de lo devuelto" (promedio ponderado de lo que
+// pagó el cliente por ese producto), usada por la pantalla de Devoluciones, por
+// el formulario y por el servidor — así los tres siempre dicen lo mismo. Un
+// reembolso o un cupón NUNCA puede pasar de ese valor (antes no había tope: se
+// pudo dejar un cupón de $30.000 sobre una compra de $10.000).
+//
+// Devuelve null cuando no se puede calcular (algo devuelto que no se encuentra
+// en la venta): en ese caso no hay base para poner un tope.
+// ---------------------------------------------------------------------------
+export function valorDeLoDevuelto(
+  lineasVenta: LineaVentaConPrecio[],
+  devueltos: LineaVendida[],
+): number | null {
+  const { lineas, sinIdentificar } = lineasDeNotaCredito(lineasVenta, devueltos);
+  if (sinIdentificar) return null;
+  return lineas.reduce((suma, linea) => suma + linea.cantidad * linea.precio_unitario, 0);
+}
+
+// Los montos se escriben en pesos enteros, así que el tope también: el valor
+// redondeado al peso más cercano (el mismo número con el que el formulario
+// rellena el monto de entrada).
+export function topeDeMonto(valorDevuelto: number): number {
+  return Math.round(valorDevuelto);
+}
+
+export function mensajeMontoSobreElTope(tope: number): string {
+  return `El monto no puede ser mayor al valor de lo que se devuelve (${tope.toLocaleString("es-CO", { style: "currency", currency: "COP" })}).`;
+}
+
 export type MarcaDevolucion = {
   texto: string;
   tono: EstadoDevolucion;

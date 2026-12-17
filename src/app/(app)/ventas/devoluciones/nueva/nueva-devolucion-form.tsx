@@ -3,19 +3,44 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatoFechaHora } from "@/lib/fecha";
-import { MENSAJE_VENTA_ANULADA } from "@/lib/devoluciones";
+import { EntradaMoneda } from "@/components/campo-moneda";
+import { ahoraFecha, formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
+import {
+  MENSAJE_VENTA_ANULADA,
+  mensajeMontoSobreElTope,
+  topeDeMonto,
+  valorDeLoDevuelto,
+} from "@/lib/devoluciones";
 import {
   buscarVentaParaDevolucion,
   registrarDevolucion,
   type DevolucionPrevia,
+  type RespuestaAlCliente,
   type VentaEncontrada,
 } from "../actions";
+
+// Productos del catálogo con su stock — solo para el "cambio de producto".
+export type ItemCatalogo = {
+  id: string;
+  nombre: string;
+  cantidad: number;
+};
 
 type SeleccionItem = {
   seleccionado: boolean;
   cantidad: number;
   estadoProducto: "buen_estado" | "danado";
+};
+
+type Respuesta = "reembolso" | "cambio" | "cupon";
+
+type Exito = {
+  resumen: string;
+  // La nota crédito que Datum emitió ante la DIAN, si la venta tenía factura.
+  nota: { numero: string; linkPublico: string; linkQr: string } | null;
+  // La venta tiene factura y se esperaba nota, pero la respuesta no la trajo
+  // (ej. la devolución quedó aceptada pero la conexión se cortó al responder).
+  notaPorConfirmar: boolean;
 };
 
 function formatoMoneda(valor: number) {
@@ -33,14 +58,59 @@ const COLOR_ESTADO: Record<DevolucionPrevia["estado"], string> = {
   rechazada: "bg-red-50 text-red-700",
 };
 
-// Una venta con factura electrónica: se avisa desde el momento de registrar
-// la devolución que, al aceptarla, Datum emite la nota crédito ante la DIAN.
+// El valor de lo que se devuelve, con la MISMA regla con la que el servidor le
+// pone tope al reembolso o al cupón (el precio promedio que el cliente pagó por
+// ese producto en la venta). null si no se puede calcular.
+function valorSeleccionado(
+  venta: VentaEncontrada,
+  selecciones: Record<string, SeleccionItem>,
+): number | null {
+  const lineasVenta = venta.items.map((item) => ({
+    id: item.ventaItemId,
+    item_id: item.itemId,
+    nombre_libre: item.nombreLibre,
+    cantidad: item.cantidad,
+    precio_unitario: item.precioUnitario,
+  }));
+  const devueltos = venta.items.flatMap((item) => {
+    const seleccion = selecciones[item.ventaItemId];
+    return seleccion?.seleccionado
+      ? [{ item_id: item.itemId, nombre_libre: item.nombreLibre, cantidad: seleccion.cantidad }]
+      : [];
+  });
+  return valorDeLoDevuelto(lineasVenta, devueltos);
+}
+
+// De entrada el monto es el valor de lo devuelto (en pesos enteros): quien
+// registra lo puede bajar, nunca subir.
+function montoSugerido(valor: number | null): string {
+  return valor !== null && valor > 0 ? String(topeDeMonto(valor)) : "";
+}
+
+function resumenDeLaRespuesta(respuesta: RespuestaAlCliente, catalogo: ItemCatalogo[]): string {
+  if (respuesta.resolucion === "reembolso") {
+    return `Se resolvió con un reembolso de ${formatoMoneda(respuesta.montoReembolso ?? 0)}.`;
+  }
+  if (respuesta.resolucion === "cupon") {
+    const vence = respuesta.cuponVencimiento
+      ? `vence el ${formatoDiaCorto(respuesta.cuponVencimiento)}`
+      : "sin fecha de vencimiento";
+    return `Se resolvió con un cupón de ${formatoMoneda(respuesta.cuponMonto ?? 0)} (${vence}). Lo ves en Promociones y en el perfil del cliente en CRM.`;
+  }
+  const producto =
+    catalogo.find((item) => item.id === respuesta.itemCambioId)?.nombre ?? "el producto de reemplazo";
+  return `Se resolvió con un cambio de producto: ${respuesta.cantidadCambio} × ${producto}.`;
+}
+
+// Una venta con factura electrónica: se avisa desde el momento de registrar la
+// devolución que Datum emite la nota crédito ante la DIAN en el mismo paso.
 export function AvisoFacturaElectronica({ numero }: { numero: string }) {
   return (
     <p className="mb-4 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">
-      <span className="font-medium">Esta venta tiene factura electrónica {numero}.</span> Al aceptar la
+      <span className="font-medium">Esta venta tiene factura electrónica {numero}.</span> Al registrar la
       devolución con reembolso o cupón, Datum emite automáticamente la nota crédito ante la DIAN por lo
-      que se devuelve. Un cambio de producto no genera nota crédito.
+      que se devuelve; si la nota no se puede emitir, no se registra nada. Un cambio de producto no
+      genera nota crédito.
     </p>
   );
 }
@@ -74,9 +144,13 @@ function DevolucionesPrevias({ devoluciones }: { devoluciones: DevolucionPrevia[
 export function NuevaDevolucionForm({
   ventaInicial,
   errorInicial,
+  catalogo,
+  errorCatalogo,
 }: {
   ventaInicial: VentaEncontrada | null;
   errorInicial: string | null;
+  catalogo: ItemCatalogo[];
+  errorCatalogo: string | null;
 }) {
   const router = useRouter();
 
@@ -89,9 +163,29 @@ export function NuevaDevolucionForm({
   const [tipo, setTipo] = useState<"devolucion" | "garantia">("devolucion");
   const [motivo, setMotivo] = useState("");
 
+  // Cómo se le responde al cliente. El monto sirve para el reembolso y para el
+  // cupón; mientras nadie lo escriba a mano, sigue al valor de lo devuelto.
+  const [respuesta, setRespuesta] = useState<Respuesta>("reembolso");
+  const [montoManual, setMontoManual] = useState<string | null>(null);
+  const [itemCambioId, setItemCambioId] = useState("");
+  const [cantidadCambio, setCantidadCambio] = useState("1");
+  const [cuponVencimiento, setCuponVencimiento] = useState("");
+
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [exito, setExito] = useState(false);
+  const [exito, setExito] = useState<Exito | null>(null);
+
+  function reiniciarFormulario() {
+    setSelecciones({});
+    setTipo("devolucion");
+    setMotivo("");
+    setRespuesta("reembolso");
+    setMontoManual(null);
+    setItemCambioId("");
+    setCantidadCambio("1");
+    setCuponVencimiento("");
+    setError(null);
+  }
 
   async function buscar() {
     const numero = Number(numeroBusqueda);
@@ -149,6 +243,48 @@ export function NuevaDevolucionForm({
       }
     }
 
+    // Lo mismo que revisa el servidor, para avisar sin esperar su respuesta.
+    let respuestaCliente: RespuestaAlCliente;
+    if (respuesta === "cambio") {
+      const cantidad = Number(cantidadCambio) || 0;
+      if (!itemCambioId) {
+        setError("Elige el producto de reemplazo.");
+        return;
+      }
+      if (cantidad <= 0) {
+        setError("La cantidad del producto de reemplazo debe ser mayor a cero.");
+        return;
+      }
+      respuestaCliente = { resolucion: "cambio", itemCambioId, cantidadCambio: cantidad };
+    } else {
+      const valor = valorSeleccionado(venta, selecciones);
+      const monto = Number(montoManual ?? montoSugerido(valor)) || 0;
+      if (respuesta === "cupon" && !venta.contactoId) {
+        setError("Esta venta no tiene un cliente del CRM asociado — no se puede crear un cupón.");
+        return;
+      }
+      if (monto <= 0) {
+        setError(
+          respuesta === "cupon"
+            ? "El monto del cupón debe ser mayor a cero."
+            : "El monto del reembolso debe ser mayor a cero.",
+        );
+        return;
+      }
+      if (valor !== null && monto > topeDeMonto(valor)) {
+        setError(mensajeMontoSobreElTope(topeDeMonto(valor)));
+        return;
+      }
+      respuestaCliente =
+        respuesta === "cupon"
+          ? {
+              resolucion: "cupon",
+              cuponMonto: monto,
+              cuponVencimiento: cuponVencimiento || undefined,
+            }
+          : { resolucion: "reembolso", montoReembolso: monto };
+    }
+
     setGuardando(true);
     try {
       const resultado = await registrarDevolucion({
@@ -157,12 +293,20 @@ export function NuevaDevolucionForm({
         tipo,
         motivo: motivo.trim(),
         items: itemsSeleccionados,
+        respuesta: respuestaCliente,
       });
       if (resultado.error) {
         setError(resultado.error);
         return;
       }
-      setExito(true);
+      setExito({
+        resumen: resumenDeLaRespuesta(respuestaCliente, catalogo),
+        nota: resultado.notaCredito ?? null,
+        notaPorConfirmar:
+          Boolean(venta.facturaElectronica) &&
+          respuestaCliente.resolucion !== "cambio" &&
+          !resultado.notaCredito,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo registrar la devolución.");
     } finally {
@@ -174,15 +318,60 @@ export function NuevaDevolucionForm({
     return (
       <div className="max-w-2xl">
         <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-          Devolución registrada como pendiente. Se resuelve desde la lista de Devoluciones.
+          Devolución registrada. {exito.resumen}
         </p>
-        <button
-          type="button"
-          onClick={() => router.push("/ventas/devoluciones")}
-          className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
-        >
-          Ir a Devoluciones
-        </button>
+        {exito.nota && (
+          <p className="mt-3 text-sm text-gray-700">
+            Nota crédito {exito.nota.numero} emitida ante la DIAN
+            {exito.nota.linkPublico && (
+              <>
+                {" · "}
+                <a
+                  href={exito.nota.linkPublico}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-gray-900"
+                >
+                  Ver nota
+                </a>
+              </>
+            )}
+            {exito.nota.linkQr && (
+              <>
+                {" · "}
+                <a
+                  href={exito.nota.linkQr}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-gray-900"
+                >
+                  Verificar ante la DIAN
+                </a>
+              </>
+            )}
+          </p>
+        )}
+        {exito.notaPorConfirmar && (
+          <p className="mt-3 text-sm text-gray-500">
+            No llegó el número de la nota crédito. Revisa la pestaña Devoluciones: ahí aparece la nota
+            apenas queda emitida.
+          </p>
+        )}
+        <div className="mt-4 flex gap-3">
+          <button
+            type="button"
+            onClick={() => router.push("/ventas/devoluciones")}
+            className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+          >
+            Ir a Devoluciones
+          </button>
+          <Link
+            href="/ventas"
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+          >
+            Volver a Ventas
+          </Link>
+        </div>
       </div>
     );
   }
@@ -245,6 +434,7 @@ export function NuevaDevolucionForm({
               setVenta(null);
               setErrorBusqueda(null);
               setNumeroBusqueda("");
+              reiniciarFormulario();
             }}
             className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
           >
@@ -255,11 +445,13 @@ export function NuevaDevolucionForm({
     );
   }
 
-  const valorDevuelto = venta.items.reduce((suma, item) => {
-    const seleccion = selecciones[item.ventaItemId];
-    return seleccion?.seleccionado ? suma + seleccion.cantidad * item.precioUnitario : suma;
-  }, 0);
+  const valorDevuelto = valorSeleccionado(venta, selecciones);
+  const tope = valorDevuelto !== null ? topeDeMonto(valorDevuelto) : null;
+  const montoTexto = montoManual ?? montoSugerido(valorDevuelto);
   const hayProductosMarcados = venta.items.some((item) => selecciones[item.ventaItemId]?.seleccionado);
+  const puedeCambiar = catalogo.length > 0;
+  // Con factura electrónica, reembolsar o dar un cupón emite la nota crédito.
+  const emiteNota = Boolean(venta.facturaElectronica) && respuesta !== "cambio";
 
   return (
     <div className="max-w-2xl">
@@ -348,16 +540,13 @@ export function NuevaDevolucionForm({
                         <option value="danado">Dañado — no vuelve al inventario</option>
                       </select>
                     </div>
-                    <p className="col-span-2 text-xs text-gray-500">
-                      Valor de este producto: {formatoMoneda(seleccion.cantidad * item.precioUnitario)}
-                    </p>
                   </div>
                 )}
               </div>
             );
           })}
         </div>
-        {hayProductosMarcados && (
+        {hayProductosMarcados && valorDevuelto !== null && (
           <p className="mt-4 border-t border-gray-200 pt-3 text-sm font-medium text-gray-900">
             Valor de lo que se devuelve: {formatoMoneda(valorDevuelto)}
           </p>
@@ -393,6 +582,131 @@ export function NuevaDevolucionForm({
         />
       </section>
 
+      <section className="mt-4 rounded-xl border border-gray-200 p-4">
+        <h2 className="mb-1 text-sm font-semibold text-gray-900">¿Cómo se le responde al cliente?</h2>
+        <p className="mb-4 text-xs text-gray-500">
+          Al guardar queda todo resuelto de una vez: el inventario, el reembolso, el cambio o el cupón
+          {venta.facturaElectronica ? " y la nota crédito" : ""}.
+        </p>
+
+        <div className="flex flex-col gap-2 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              checked={respuesta === "reembolso"}
+              onChange={() => setRespuesta("reembolso")}
+            />
+            Devolver el dinero (reembolso)
+          </label>
+          {puedeCambiar && (
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                checked={respuesta === "cambio"}
+                onChange={() => setRespuesta("cambio")}
+              />
+              Cambio de producto
+            </label>
+          )}
+          <label className={`flex items-center gap-2 ${venta.contactoId ? "" : "text-gray-400"}`}>
+            <input
+              type="radio"
+              checked={respuesta === "cupon"}
+              disabled={!venta.contactoId}
+              onChange={() => setRespuesta("cupon")}
+            />
+            Cupón para una compra futura
+          </label>
+        </div>
+        {!venta.contactoId && (
+          <p className="mt-1 pl-6 text-xs text-gray-400">
+            Esta venta no tiene un cliente del CRM asociado, así que no se puede crear un cupón.
+          </p>
+        )}
+        {errorCatalogo && (
+          <p className="mt-1 text-xs text-amber-700">
+            No se pudo cargar el catálogo de productos, así que por ahora no se ofrece el cambio de
+            producto ({errorCatalogo}).
+          </p>
+        )}
+
+        {respuesta !== "cambio" && (
+          <div className="mt-4">
+            <div className="grid max-w-md grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-700">
+                  {respuesta === "cupon" ? "Monto del cupón" : "Monto del reembolso"}
+                </label>
+                <EntradaMoneda
+                  value={montoTexto}
+                  onChange={setMontoManual}
+                  className="w-full rounded-lg border border-gray-300 py-2 pl-6 pr-2 text-sm focus:border-gray-500 focus:outline-none"
+                />
+              </div>
+              {respuesta === "cupon" && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-700">
+                    Vence (opcional)
+                  </label>
+                  <input
+                    type="date"
+                    min={ahoraFecha()}
+                    value={cuponVencimiento}
+                    onChange={(e) => setCuponVencimiento(e.target.value)}
+                    className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-gray-500 focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+            {hayProductosMarcados && tope !== null && tope > 0 && (
+              <p className="mt-2 text-xs text-gray-500">
+                Valor de lo devuelto: {formatoMoneda(tope)}. Ya está escrito como monto: puedes bajarlo,
+                pero no subirlo.
+              </p>
+            )}
+            {hayProductosMarcados && tope === 0 && (
+              <p className="mt-2 text-xs text-amber-700">
+                Lo que se devuelve no tiene valor porque no se cobró (ej. la unidad gratis de un 2x1): no
+                hay nada que reembolsar ni convertir en cupón.
+              </p>
+            )}
+          </div>
+        )}
+
+        {respuesta === "cambio" && (
+          <div className="mt-4 grid max-w-md grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-700">
+                Producto de reemplazo
+              </label>
+              <select
+                value={itemCambioId}
+                onChange={(e) => setItemCambioId(e.target.value)}
+                className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-gray-500 focus:outline-none"
+              >
+                <option value="">Elige un producto</option>
+                {catalogo.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.nombre} (quedan {item.cantidad})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-700">Cantidad</label>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={cantidadCambio}
+                onChange={(e) => setCantidadCambio(e.target.value)}
+                className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-gray-500 focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
       {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
 
       <button
@@ -401,7 +715,13 @@ export function NuevaDevolucionForm({
         disabled={guardando}
         className="mt-6 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
       >
-        {guardando ? "Guardando..." : "Registrar devolución"}
+        {guardando
+          ? emiteNota
+            ? "Emitiendo nota crédito..."
+            : "Guardando..."
+          : emiteNota
+            ? "Devolver y emitir nota crédito"
+            : "Registrar devolución"}
       </button>
     </div>
   );

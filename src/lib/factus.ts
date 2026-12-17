@@ -417,6 +417,14 @@ export interface NotaAjusteFactusFallida {
   data: unknown;
 }
 
+// Un error ANTES de mandarle el documento a Factus (no se pudo iniciar sesión, o
+// falta la configuración): se sabe con certeza que no se emitió nada, así que
+// quien lo atrapa puede descartar el intento sin riesgo de dejar una nota "perdida"
+// en Factus. Cualquier otro error (se cae la conexión mientras se manda el
+// documento) NO dice si Factus alcanzó a recibirlo. Sigue siendo un Error normal
+// con el mismo mensaje para quien solo lo muestre.
+export class ErrorAntesDeEmitirFactus extends Error {}
+
 // Implementación compartida — arma el mismo cuerpo de nota crédito/débito
 // y lo manda al endpoint que corresponda. No se exporta directamente:
 // crearNotaCreditoFactus()/crearNotaDebitoFactus() son los puntos de
@@ -426,8 +434,17 @@ async function crearNotaAjusteFactus(
   credenciales: CredencialesFactus,
   input: NotaAjusteFactusInput,
 ): Promise<NotaAjusteFactusExitosa | NotaAjusteFactusFallida> {
-  const baseUrl = variableRequerida("FACTUS_BASE_URL");
-  const token = await obtenerTokenFactus(credenciales);
+  // Todo lo que falle hasta acá (falta la configuración, o no se pudo iniciar
+  // sesión en Factus) pasó ANTES de mandarle el documento: se sabe con certeza
+  // que no se emitió nada.
+  let baseUrl: string;
+  let token: string;
+  try {
+    baseUrl = variableRequerida("FACTUS_BASE_URL");
+    token = await obtenerTokenFactus(credenciales);
+  } catch (error) {
+    throw new ErrorAntesDeEmitirFactus(error instanceof Error ? error.message : String(error));
+  }
 
   const respuesta = await fetch(`${baseUrl}${endpoint}`, {
     method: "POST",
@@ -513,6 +530,31 @@ export async function crearNotaDebitoFactus(
   input: NotaAjusteFactusInput,
 ): Promise<NotaAjusteFactusExitosa | NotaAjusteFactusFallida> {
   return crearNotaAjusteFactus("/v2/debit-notes/validate", credenciales, input);
+}
+
+// Elimina una nota crédito que Factus creó pero la DIAN no validó — según la
+// documentación de Factus ("Eliminar no validada" de notas crédito):
+// DELETE /v2/credit-notes/reference/{reference_code} (sin "destroy", distinto
+// al de facturas), y solo funciona con notas NO validadas. Sin esto, una nota
+// rechazada queda viva en Factus y bloquea las siguientes de esa empresa (409).
+// Es un intento de limpieza: nunca lanza, y devuelve si Factus confirmó que la
+// eliminó (un 404 es normal: significa que la nota nunca llegó a crearse).
+// Ruta tomada de la documentación; sin probar todavía contra el sandbox real.
+export async function eliminarNotaCreditoNoValidadaFactus(
+  credenciales: CredencialesFactus,
+  referenceCode: string,
+): Promise<boolean> {
+  try {
+    const baseUrl = variableRequerida("FACTUS_BASE_URL");
+    const token = await obtenerTokenFactus(credenciales);
+    const respuesta = await fetch(
+      `${baseUrl}/v2/credit-notes/reference/${encodeURIComponent(referenceCode)}`,
+      { method: "DELETE", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } },
+    );
+    return respuesta.ok;
+  } catch {
+    return false;
+  }
 }
 
 // Descarga el PDF de una factura YA validada — Factus lo entrega como

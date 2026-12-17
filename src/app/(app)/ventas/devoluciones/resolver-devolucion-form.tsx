@@ -201,8 +201,8 @@ export function ResolverDevolucionForm({
 
           {valorDevuelto !== null && resolucion !== "cambio" && (
             <p className="text-xs text-gray-500">
-              Valor de lo devuelto: {formatoMoneda(valorDevuelto)}. Ya está escrito como monto, puedes
-              cambiarlo.
+              Valor de lo devuelto: {formatoMoneda(valorDevuelto)}. Ya está escrito como monto: puedes
+              bajarlo, pero no subirlo.
             </p>
           )}
 

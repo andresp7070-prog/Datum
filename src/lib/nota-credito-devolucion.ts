@@ -31,8 +31,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  ErrorAntesDeEmitirFactus,
   construirItemsFactura,
   crearNotaCreditoFactus,
+  eliminarNotaCreditoNoValidadaFactus,
   formatearErroresFactus,
 } from "@/lib/factus";
 import { lineasDeNotaCredito } from "@/lib/devoluciones";
@@ -301,37 +303,50 @@ export async function emitirNotaCreditoDeDevolucion(
   }
 
   // 9. Factus.
+  const credenciales = {
+    clientId: integracion.factus_client_id,
+    clientSecret: integracion.factus_client_secret,
+    username: integracion.factus_username,
+    password: integracion.factus_password,
+  };
   let resultado: Awaited<ReturnType<typeof crearNotaCreditoFactus>>;
   try {
-    resultado = await crearNotaCreditoFactus(
-      {
-        clientId: integracion.factus_client_id,
-        clientSecret: integracion.factus_client_secret,
-        username: integracion.factus_username,
-        password: integracion.factus_password,
+    resultado = await crearNotaCreditoFactus(credenciales, {
+      billNumber: factura.numero_factus,
+      numberingRangeId: integracion.numbering_range_id_notas_credito,
+      referenceCode: notaId,
+      // 1 = "Devolución parcial de los bienes y/o no aceptación parcial del
+      // servicio" en el catálogo de la DIAN para notas crédito (el 2 es la
+      // anulación completa, que sigue siendo "Anular con nota crédito").
+      correctionConceptCode: "1",
+      paymentDetails: [{ paymentForm: "1", paymentMethodCode: "10", amount: monto }],
+      customer: {
+        identificationDocumentCode: tipoDocumento,
+        identification: numeroDocumento,
+        names: venta.cliente_nombre ?? "Consumidor final",
+        responsibilities: ["R-99-PN"],
+        legalOrganizationCode: tipoDocumento === "31" ? "1" : undefined,
+        company: tipoDocumento === "31" ? venta.cliente_nombre ?? "Consumidor final" : undefined,
       },
-      {
-        billNumber: factura.numero_factus,
-        numberingRangeId: integracion.numbering_range_id_notas_credito,
-        referenceCode: notaId,
-        // 1 = "Devolución parcial de los bienes y/o no aceptación parcial del
-        // servicio" en el catálogo de la DIAN para notas crédito (el 2 es la
-        // anulación completa, que sigue siendo "Anular con nota crédito").
-        correctionConceptCode: "1",
-        paymentDetails: [{ paymentForm: "1", paymentMethodCode: "10", amount: monto }],
-        customer: {
-          identificationDocumentCode: tipoDocumento,
-          identification: numeroDocumento,
-          names: venta.cliente_nombre ?? "Consumidor final",
-          responsibilities: ["R-99-PN"],
-          legalOrganizationCode: tipoDocumento === "31" ? "1" : undefined,
-          company: tipoDocumento === "31" ? venta.cliente_nombre ?? "Consumidor final" : undefined,
-        },
-        items,
-      },
-    );
+      items,
+    });
   } catch (err) {
     const mensaje = err instanceof Error ? err.message : "No se pudo conectar con Factus.";
+    // Falló ANTES de mandar la nota (no se pudo iniciar sesión en Factus, o falta
+    // su configuración): se sabe con certeza que este intento no emitió nada. Si la
+    // fila la acabamos de crear acá, se descarta como rechazada. Si es la de un
+    // intento anterior que quedó sin respuesta (pendiente), se deja como está:
+    // ESE intento sí pudo haber emitido la nota.
+    if (err instanceof ErrorAntesDeEmitirFactus && !pendiente) {
+      await supabase
+        .from("notas_credito_devoluciones")
+        .update({ estado: "rechazada", mensaje_error: mensaje })
+        .eq("id", notaId);
+      return {
+        ok: false,
+        error: `No se pudo iniciar la conexión con Factus (${mensaje}). ${NO_SE_ACEPTO} Intenta de nuevo y, si el problema sigue, contáctanos.`,
+      };
+    }
     // No se sabe si Factus alcanzó a emitir la nota: la fila se queda
     // 'pendiente' (NO 'rechazada') para que el próximo intento use el mismo
     // reference_code y Factus devuelva la nota si ya existe, en vez de emitir
@@ -348,6 +363,11 @@ export async function emitirNotaCreditoDeDevolucion(
 
   if (!resultado.exitosa) {
     const detalle = formatearErroresFactus(resultado.errores);
+    // Si Factus llegó a crear la nota pero la DIAN no la validó, esa nota queda
+    // viva en Factus y bloquearía las siguientes (409) hasta eliminarla. Se
+    // intenta limpiar por su reference_code; si no se puede, no pasa nada: el
+    // error de abajo es el que importa.
+    await eliminarNotaCreditoNoValidadaFactus(credenciales, notaId);
     await supabase
       .from("notas_credito_devoluciones")
       .update({ estado: "rechazada", mensaje_error: detalle })

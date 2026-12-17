@@ -8,8 +8,11 @@ import {
   MENSAJE_VENTA_ANULADA,
   claveDeProducto,
   disponiblePorLinea,
+  mensajeMontoSobreElTope,
   resumirDevoluciones,
+  topeDeMonto,
   validarPedidoDeDevolucion,
+  valorDeLoDevuelto,
   type DevolucionDeVenta,
   type EstadoDevolucion,
   type TipoDevolucion,
@@ -18,6 +21,7 @@ import {
   emitirNotaCreditoDeDevolucion,
   type NotaCreditoEmitida,
 } from "@/lib/nota-credito-devolucion";
+import { revisarTopeDeMonto } from "@/lib/tope-devolucion";
 
 export type ItemVentaEncontrado = {
   ventaItemId: string;
@@ -266,13 +270,175 @@ async function revisarDevolucion(
   );
 }
 
+// Cómo se le responde al cliente cuando se devuelve algo. Con esto, la devolución
+// se hace COMPLETA en un solo paso (ver registrarDevolucion).
+export type RespuestaAlCliente = {
+  resolucion: "reembolso" | "cambio" | "cupon";
+  montoReembolso?: number;
+  itemCambioId?: string;
+  cantidadCambio?: number;
+  cuponMonto?: number;
+  cuponVencimiento?: string;
+};
+
+type NotaCreditoDeDevolucion = { numero: string; linkPublico: string; linkQr: string };
+
+// Revisa, ANTES de registrar nada, que la respuesta elegida se pueda cumplir: el
+// cupón necesita un cliente del CRM, el cambio necesita stock del producto de
+// reemplazo, y un reembolso o un cupón no pueden pasar del valor de lo que se
+// devuelve. Es solo para no registrar algo que se sabe que va a fallar — la
+// función de la base de datos vuelve a revisar sus propias reglas.
+async function revisarRespuesta(
+  supabase: SupabaseClient,
+  empresaId: string,
+  input: {
+    ventaId: string;
+    contactoId: string | null;
+    items: ItemDevolucionInput[];
+    respuesta: RespuestaAlCliente;
+  },
+): Promise<string | null> {
+  const r = input.respuesta;
+
+  if (r.resolucion === "cambio") {
+    if (!r.itemCambioId) return "Elige el producto de reemplazo.";
+    if (!(Number(r.cantidadCambio) > 0)) {
+      return "La cantidad del producto de reemplazo debe ser mayor a cero.";
+    }
+    const { data: producto, error } = await supabase
+      .from("inventario_items")
+      .select("cantidad")
+      .eq("id", r.itemCambioId)
+      .eq("empresa_id", empresaId)
+      .maybeSingle();
+    if (error) return `No se pudo revisar el producto de reemplazo: ${error.message}`;
+    if (!producto) return "El producto de reemplazo no existe.";
+    // Al aceptar, la función de la base de datos primero devuelve al inventario
+    // lo que vuelve en buen estado y DESPUÉS revisa el stock del reemplazo: si
+    // se cambia por el mismo producto, esas unidades cuentan.
+    const quedaranPorDevolucion = input.items
+      .filter((item) => item.itemId === r.itemCambioId && item.estadoProducto === "buen_estado")
+      .reduce((suma, item) => suma + Number(item.cantidad), 0);
+    const disponible = Number(producto.cantidad) + quedaranPorDevolucion;
+    if (disponible < Number(r.cantidadCambio)) {
+      return `No hay suficiente stock del producto de reemplazo: quedan ${disponible}, se necesitan ${r.cantidadCambio}.`;
+    }
+    return null;
+  }
+
+  const esCupon = r.resolucion === "cupon";
+  const monto = esCupon ? r.cuponMonto : r.montoReembolso;
+  if (esCupon && !input.contactoId) {
+    return "Esta devolución no tiene cliente asociado — no se puede crear un cupón.";
+  }
+  if (!(Number(monto) > 0)) {
+    return esCupon
+      ? "El monto del cupón debe ser mayor a cero."
+      : "El monto del reembolso debe ser mayor a cero.";
+  }
+
+  const { data: lineas, error: errorLineas } = await supabase
+    .from("ventas_items")
+    .select("id, item_id, nombre_libre, cantidad, precio_unitario")
+    .eq("venta_id", input.ventaId);
+  if (errorLineas) return `No se pudo revisar el valor de lo devuelto: ${errorLineas.message}`;
+
+  const valor = valorDeLoDevuelto(
+    lineas ?? [],
+    input.items.map((item) => ({
+      item_id: item.itemId,
+      nombre_libre: item.nombreLibre,
+      cantidad: item.cantidad,
+    })),
+  );
+  if (valor !== null && Number(monto) > topeDeMonto(valor)) {
+    return mensajeMontoSobreElTope(topeDeMonto(valor));
+  }
+  return null;
+}
+
+// Si algo falla después de registrar la devolución (Factus rechaza la nota, no
+// alcanza el stock, se cae la conexión…), se deja todo como estaba: nadie quiere
+// ver en el historial una devolución a medias. Solo se borra si hay certeza de
+// que no pasó nada fuera de Datum:
+//  - sigue pendiente (si la base de datos sí alcanzó a aceptarla, se respeta);
+//  - y, si la venta tiene factura electrónica, ninguna nota de esta devolución
+//    está viva en Factus (pendiente de confirmar o ya validada — esas sí pueden
+//    existir ante la DIAN y no se borran jamás).
+// Devuelve qué pasó: "deshecha", "conservada" (queda pendiente en Devoluciones
+// para terminarla o cerrarla desde ahí) o "ya_aceptada".
+async function deshacerDevolucionFallida(
+  supabase: SupabaseClient,
+  empresaId: string,
+  devolucionId: string,
+  ventaId: string,
+): Promise<"deshecha" | "conservada" | "ya_aceptada"> {
+  const { data: fila, error: errorFila } = await supabase
+    .from("devoluciones")
+    .select("estado")
+    .eq("id", devolucionId)
+    .eq("empresa_id", empresaId)
+    .maybeSingle();
+  if (errorFila) return "conservada";
+  if (!fila) return "deshecha";
+  if (fila.estado === "aceptada") return "ya_aceptada";
+  if (fila.estado !== "pendiente") return "conservada";
+
+  const { data: facturas, error: errorFacturas } = await supabase
+    .from("facturas_electronicas")
+    .select("id")
+    .eq("venta_id", ventaId)
+    .eq("estado", "validada")
+    .limit(1);
+  if (errorFacturas) return "conservada";
+
+  if ((facturas ?? []).length > 0) {
+    const { data: notas, error: errorNotas } = await supabase
+      .from("notas_credito_devoluciones")
+      .select("id, estado")
+      .eq("devolucion_id", devolucionId);
+    if (errorNotas) return "conservada";
+    if ((notas ?? []).some((nota) => nota.estado !== "rechazada")) return "conservada";
+    if ((notas ?? []).length > 0) {
+      // Las rechazadas (Factus nunca las validó) solo estorban a la llave foránea.
+      const { error } = await supabase
+        .from("notas_credito_devoluciones")
+        .delete()
+        .eq("devolucion_id", devolucionId);
+      if (error) return "conservada";
+    }
+  }
+
+  const { error: errorItems } = await supabase
+    .from("devoluciones_items")
+    .delete()
+    .eq("devolucion_id", devolucionId);
+  if (errorItems) return "conservada";
+  const { error: errorDevolucion } = await supabase
+    .from("devoluciones")
+    .delete()
+    .eq("id", devolucionId)
+    .eq("estado", "pendiente");
+  return errorDevolucion ? "conservada" : "deshecha";
+}
+
+// La devolución se hace COMPLETA en un solo paso desde Ventas (pedido de Andrés,
+// 2026-12-17): se elige qué se devuelve y cómo se le responde al cliente
+// (reembolso, cambio o cupón), y al guardar pasa todo junto — vuelve el
+// inventario, queda el reembolso o el cupón, y si la venta tiene factura
+// electrónica se emite la nota crédito. Por dentro usa las mismas dos funciones de
+// siempre (registrar_devolucion y resolver_devolucion) una detrás de la otra: no
+// cambia nada de la base de datos. Si algo falla, no queda nada guardado y se
+// dice el motivo (ver deshacerDevolucionFallida). Sin "respuesta" (quien llame así
+// es de antes de este flujo), solo se registra como pendiente.
 export async function registrarDevolucion(input: {
   ventaId: string;
   contactoId: string | null;
   tipo: "devolucion" | "garantia";
   motivo: string;
   items: ItemDevolucionInput[];
-}): Promise<{ error: string | null; devolucionId?: string }> {
+  respuesta?: RespuestaAlCliente;
+}): Promise<{ error: string | null; devolucionId?: string; notaCredito?: NotaCreditoDeDevolucion }> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -285,12 +451,23 @@ export async function registrarDevolucion(input: {
     .eq("id", user.id)
     .single();
   if (!perfil?.empresa_id) return { error: "Tu usuario no tiene una empresa asignada." };
+  const empresaId: string = perfil.empresa_id;
 
-  const problema = await revisarDevolucion(supabase, perfil.empresa_id, input);
+  const problema = await revisarDevolucion(supabase, empresaId, input);
   if (problema) return { error: problema };
 
+  if (input.respuesta) {
+    const problemaRespuesta = await revisarRespuesta(supabase, empresaId, {
+      ventaId: input.ventaId,
+      contactoId: input.contactoId,
+      items: input.items,
+      respuesta: input.respuesta,
+    });
+    if (problemaRespuesta) return { error: problemaRespuesta };
+  }
+
   const { data: devolucionId, error } = await supabase.rpc("registrar_devolucion", {
-    p_empresa_id: perfil.empresa_id,
+    p_empresa_id: empresaId,
     p_venta_id: input.ventaId,
     p_contacto_id: input.contactoId,
     p_tipo: input.tipo,
@@ -304,14 +481,49 @@ export async function registrarDevolucion(input: {
   });
 
   if (error) return { error: error.message };
+  const id = devolucionId as string;
 
-  revalidatePath("/ventas/devoluciones");
-  // El Historial muestra la marca de devolución de cada venta.
-  revalidatePath("/ventas");
-  return { error: null, devolucionId: devolucionId as string };
+  const refrescar = () => {
+    revalidatePath("/ventas/devoluciones");
+    // El Historial muestra la marca de devolución de cada venta.
+    revalidatePath("/ventas");
+  };
+
+  if (!input.respuesta) {
+    refrescar();
+    return { error: null, devolucionId: id };
+  }
+
+  const resultado = await resolverInterno(
+    supabase,
+    user.id,
+    // devolucionId y estado van DESPUÉS: lo que mande el navegador en "respuesta"
+    // nunca los puede cambiar.
+    { ...input.respuesta, devolucionId: id, estado: "aceptada" },
+    // El tope ya se revisó arriba, antes de registrar.
+    { empresaId, topeRevisado: true },
+  );
+  if (!resultado.error) {
+    return { error: null, devolucionId: id, notaCredito: resultado.notaCredito };
+  }
+
+  const destino = await deshacerDevolucionFallida(supabase, empresaId, id, input.ventaId);
+  refrescar();
+  if (destino === "ya_aceptada") return { error: null, devolucionId: id };
+  if (destino === "deshecha") {
+    // Los mensajes de aceptar dicen "no se aceptó nada"; acá nada se registró.
+    return {
+      error: resultado.error
+        .replace(/No se aceptó nada\./g, "No se registró nada.")
+        .replace(/no se aceptó nada/g, "no se registró nada"),
+    };
+  }
+  return {
+    error: `${resultado.error} La devolución quedó pendiente en la pestaña Devoluciones: desde ahí puedes terminarla (Aceptar) o cerrarla (Rechazar).`,
+  };
 }
 
-export async function resolverDevolucion(input: {
+type ResolverInput = {
   devolucionId: string;
   estado: "aceptada" | "rechazada";
   resolucion?: "reembolso" | "cambio" | "cupon";
@@ -320,17 +532,23 @@ export async function resolverDevolucion(input: {
   cantidadCambio?: number;
   cuponMonto?: number;
   cuponVencimiento?: string;
-}): Promise<{
+};
+
+type ResultadoResolver = {
   error: string | null;
   // Solo cuando la venta tenía factura electrónica y se emitió su nota crédito.
-  notaCredito?: { numero: string; linkPublico: string; linkQr: string };
-}> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: "No hay sesión activa." };
+  notaCredito?: NotaCreditoDeDevolucion;
+};
 
+// Acepta o rechaza una devolución que está pendiente. Lo usan dos caminos: la
+// pestaña Devoluciones (para las pendientes que hayan quedado de antes, o por una
+// falla — ver resolverDevolucion) y el registro en un solo paso (registrarDevolucion).
+async function resolverInterno(
+  supabase: SupabaseClient,
+  userId: string,
+  input: ResolverInput,
+  contexto: { empresaId?: string; topeRevisado?: boolean } = {},
+): Promise<ResultadoResolver> {
   // Aceptar una devolución devuelve al inventario lo que volvió. Si la venta ya
   // se anuló con nota crédito, anular_venta() ya devolvió TODO su inventario:
   // aceptarla sumaría esas unidades otra vez. Puede pasar con una devolución que
@@ -356,32 +574,39 @@ export async function resolverDevolucion(input: {
     if (ventaDeLaDevolucion?.anulada) return { error: MENSAJE_ACEPTAR_EN_VENTA_ANULADA };
   }
 
-  // Si la venta tiene factura electrónica, aceptar la devolución con reembolso
-  // o con cupón exige emitir ANTES la nota crédito por lo devuelto (ver
-  // src/lib/nota-credito-devolucion.ts). Un cambio de producto no la genera:
-  // el producto de reemplazo todavía no se factura en Datum. Una venta sin
-  // factura electrónica sigue exactamente igual que siempre (nota = null).
+  // Un reembolso o un cupón no pueden pasar del valor de lo devuelto, y si la
+  // venta tiene factura electrónica, aceptar con reembolso o cupón exige emitir
+  // ANTES la nota crédito por lo devuelto (ver src/lib/nota-credito-devolucion.ts).
+  // Un cambio de producto no la genera: el producto de reemplazo todavía no se
+  // factura en Datum. Una venta sin factura electrónica sigue igual que siempre
+  // (nota = null).
   let nota: NotaCreditoEmitida | null = null;
   if (
     input.estado === "aceptada" &&
     (input.resolucion === "reembolso" || input.resolucion === "cupon")
   ) {
-    const { data: perfil } = await supabase
-      .from("perfiles")
-      .select("empresa_id")
-      .eq("id", user.id)
-      .single();
-    if (!perfil?.empresa_id) return { error: "Tu usuario no tiene una empresa asignada." };
+    let empresaId = contexto.empresaId;
+    if (!empresaId) {
+      const { data: perfil } = await supabase
+        .from("perfiles")
+        .select("empresa_id")
+        .eq("id", userId)
+        .single();
+      empresaId = perfil?.empresa_id ?? undefined;
+    }
+    if (!empresaId) return { error: "Tu usuario no tiene una empresa asignada." };
 
-    const resultado = await emitirNotaCreditoDeDevolucion(
-      supabase,
-      perfil.empresa_id,
-      input.devolucionId,
-      {
-        resolucion: input.resolucion,
-        monto: input.resolucion === "cupon" ? input.cuponMonto : input.montoReembolso,
-      },
-    );
+    const monto = input.resolucion === "cupon" ? input.cuponMonto : input.montoReembolso;
+
+    if (!contexto.topeRevisado) {
+      const problemaTope = await revisarTopeDeMonto(supabase, empresaId, input.devolucionId, monto);
+      if (problemaTope) return { error: problemaTope };
+    }
+
+    const resultado = await emitirNotaCreditoDeDevolucion(supabase, empresaId, input.devolucionId, {
+      resolucion: input.resolucion,
+      monto,
+    });
     if (!resultado.ok) return { error: resultado.error };
     nota = resultado.nota;
   }
@@ -412,6 +637,22 @@ export async function resolverDevolucion(input: {
   // Pasar de pendiente a aceptada/rechazada cambia la marca en el Historial.
   revalidatePath("/ventas");
   return nota
-    ? { error: null, notaCredito: { numero: nota.numero, linkPublico: nota.linkPublico, linkQr: nota.linkQr } }
+    ? {
+        error: null,
+        notaCredito: { numero: nota.numero, linkPublico: nota.linkPublico, linkQr: nota.linkQr },
+      }
     : { error: null };
+}
+
+// Para las devoluciones que quedaron PENDIENTES (de antes del registro en un solo
+// paso, o por una falla): se aceptan o se rechazan desde la pestaña Devoluciones.
+// Las nuevas ya nacen resueltas y nunca pasan por acá.
+export async function resolverDevolucion(input: ResolverInput): Promise<ResultadoResolver> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "No hay sesión activa." };
+
+  return resolverInterno(supabase, user.id, input);
 }

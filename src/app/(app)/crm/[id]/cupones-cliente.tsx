@@ -1,0 +1,111 @@
+import { estadoCupon, resumirCupones, type EstadoGuardadoDelCupon } from "@/lib/cupones";
+import { formatoDiaCorto, formatoFecha } from "@/lib/fecha";
+
+// Sección "Cupones" de la ficha de un cliente del CRM de VENTAS: todos sus
+// cupones — los que puede usar, los que ya usó, los que se vencieron y los
+// cancelados — con el mismo estado que muestra Promociones (src/lib/cupones.ts).
+// El CRM de leads mantiene su recuadro de siempre ("Cupones activos").
+//
+// Ojo: un cupón solo pasa a "Usado" cuando se pueda usar en una venta, y eso
+// todavía no está construido (ver "Pendientes" en CLAUDE.md) — hasta entonces
+// los que ya se vencieron o se cancelaron a mano sí aparecen, los usados no.
+
+export type CuponDeCliente = {
+  id: string;
+  monto: number | string;
+  monto_usado: number | string;
+  fecha_vencimiento: string | null;
+  estado: EstadoGuardadoDelCupon;
+  created_at: string;
+  devoluciones: { ventas: { numero_venta: number | null } | null } | null;
+};
+
+function formatoMoneda(valor: number) {
+  return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
+}
+
+export function CuponesCliente({
+  cupones,
+  error,
+  hoy,
+}: {
+  cupones: CuponDeCliente[];
+  // Si la consulta de los cupones falló: se avisa acá, sin romper el resto de la ficha.
+  error: string | null;
+  // El día de hoy en Colombia, "AAAA-MM-DD" (ver src/lib/fecha.ts).
+  hoy: string;
+}) {
+  const resumen = resumirCupones(cupones, hoy);
+  // Los que todavía se pueden usar, primero; el resto sigue el orden de la
+  // consulta (el más reciente arriba).
+  const filas = cupones
+    .map((cupon) => ({ cupon, estado: estadoCupon(cupon, hoy) }))
+    .sort((a, b) => Number(b.estado.vigente) - Number(a.estado.vigente));
+
+  const partes = (
+    [
+      [resumen.porEstado.Activo, "activo", "activos"],
+      [resumen.porEstado.Usado, "usado", "usados"],
+      [resumen.porEstado.Vencido, "vencido", "vencidos"],
+      [resumen.porEstado.Cancelado, "cancelado", "cancelados"],
+    ] as const
+  )
+    .filter(([cantidad]) => cantidad > 0)
+    .map(([cantidad, uno, varios]) => `${cantidad} ${cantidad === 1 ? uno : varios}`);
+
+  return (
+    <div className="rounded-xl border border-gray-200 p-4">
+      <h2 className="mb-1 text-sm font-semibold text-gray-900">Cupones</h2>
+
+      {error ? (
+        <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+          No se pudieron cargar los cupones: {error}
+        </p>
+      ) : filas.length === 0 ? (
+        <p className="mt-3 text-sm text-gray-400">
+          Este cliente todavía no tiene cupones. Se crean solos cuando una devolución se resuelve con
+          cupón para una compra futura.
+        </p>
+      ) : (
+        <>
+          <p className="mb-3 text-xs text-gray-400">
+            {resumen.total} {resumen.total === 1 ? "cupón" : "cupones"}: {partes.join(", ")}.
+            {resumen.disponible > 0 && ` Disponible para usar hoy: ${formatoMoneda(resumen.disponible)}.`}
+          </p>
+          <ul className="divide-y divide-gray-200">
+            {filas.map(({ cupon, estado }) => {
+              const disponible = Number(cupon.monto) - Number(cupon.monto_usado);
+              const ventaOrigen = cupon.devoluciones?.ventas?.numero_venta;
+              return (
+                <li key={cupon.id} className="flex items-start justify-between gap-4 py-3 text-sm">
+                  <div>
+                    <p className="text-gray-900">
+                      {ventaOrigen ? `Devolución de la venta #${ventaOrigen}` : "Cupón"}
+                    </p>
+                    <p className="text-xs text-gray-400">
+                      {[
+                        `creado el ${formatoFecha(cupon.created_at)}`,
+                        cupon.fecha_vencimiento
+                          ? `vence el ${formatoDiaCorto(cupon.fecha_vencimiento)}`
+                          : "sin fecha de vencimiento",
+                      ].join(" · ")}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="whitespace-nowrap font-medium text-gray-900">
+                      {formatoMoneda(disponible)}
+                    </p>
+                    {Number(cupon.monto_usado) > 0 && (
+                      <p className="text-xs text-gray-400">de {formatoMoneda(Number(cupon.monto))}</p>
+                    )}
+                    <p className={`text-xs font-medium ${estado.clase}`}>{estado.etiqueta}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

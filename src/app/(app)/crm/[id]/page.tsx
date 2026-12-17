@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
 import { requerirModulo } from "@/lib/empresa";
-import { formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
+import { ahoraFecha, formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
 import { CambiarEtapa } from "./cambiar-etapa";
 import { NuevaInteraccionForm } from "./nueva-interaccion-form";
 import { Estrellas } from "../estrellas";
@@ -9,6 +9,7 @@ import { CamposAdicionales } from "./campos-adicionales";
 import { SeguimientoCalendar } from "./seguimiento";
 import { EliminarContacto } from "./eliminar-contacto";
 import { DetallesLead } from "./detalles-lead";
+import { CuponesCliente, type CuponDeCliente } from "./cupones-cliente";
 
 const etiquetaTipoInteraccion: Record<string, string> = {
   llamada: "Llamada",
@@ -65,6 +66,8 @@ export default async function FichaClientePage({
     supabase.from("vista_perfil_cliente").select("*").eq("contacto_id", id).maybeSingle(),
     supabase.from("vista_resumen_ventas").select("*").eq("contacto_id", id).order("fecha", { ascending: false }),
     supabase.from("crm_interacciones").select("*").eq("contacto_id", id).order("fecha", { ascending: false }),
+    // Solo los activos: es el recuadro "Cupones activos" del CRM de leads. En el
+    // CRM de ventas no se usa — su sección "Cupones" pide todos, en la segunda tanda.
     supabase
       .from("cupones")
       .select("id, monto, monto_usado, fecha_vencimiento, estado")
@@ -94,6 +97,7 @@ export default async function FichaClientePage({
     { data: historial },
     { data: integracion },
     { data: eventos },
+    { data: cuponesDelCliente, error: errorCuponesDelCliente },
   ] = await Promise.all([
     crmModo === "leads" && perfil?.empresa_id
       ? supabase.from("crm_responsables").select("id, nombre").eq("empresa_id", perfil.empresa_id).order("nombre")
@@ -135,6 +139,16 @@ export default async function FichaClientePage({
       : Promise.resolve({
           data: [] as { id: string; fecha: string; nota: string | null; link: string | null; meet_link: string | null }[],
         }),
+    // Solo en el CRM de ventas: TODOS los cupones del cliente (no solo los activos)
+    // para su sección "Cupones". El CRM de leads sigue con el recuadro de siempre,
+    // que sale de la consulta de la primera tanda.
+    crmModo !== "leads"
+      ? supabase
+          .from("cupones")
+          .select("id, monto, monto_usado, fecha_vencimiento, estado, created_at, devoluciones ( ventas ( numero_venta ) )")
+          .eq("contacto_id", id)
+          .order("created_at", { ascending: false })
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   const googleConectado = Boolean(integracion);
@@ -206,10 +220,14 @@ export default async function FichaClientePage({
             )}
           </div>
         </div>
-        <div className="flex flex-col items-end gap-2">
-          <CambiarEtapa contactoId={contacto.id} etapas={etapas ?? []} etapaActualId={contacto.etapa_id} />
-          {crmModo === "leads" && <EliminarContacto contactoId={contacto.id} />}
-        </div>
+        {/* La etapa del cliente (y poder cambiarla) es del CRM de leads: en el de
+            ventas un cliente que compra no es un lead en un embudo. */}
+        {crmModo === "leads" && (
+          <div className="flex flex-col items-end gap-2">
+            <CambiarEtapa contactoId={contacto.id} etapas={etapas ?? []} etapaActualId={contacto.etapa_id} />
+            <EliminarContacto contactoId={contacto.id} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -299,7 +317,15 @@ export default async function FichaClientePage({
         </div>
       )}
 
-      {cupones && cupones.length > 0 && (
+      {crmModo !== "leads" && (
+        <CuponesCliente
+          cupones={(cuponesDelCliente ?? []) as unknown as CuponDeCliente[]}
+          error={errorCuponesDelCliente?.message ?? null}
+          hoy={ahoraFecha()}
+        />
+      )}
+
+      {crmModo === "leads" && cupones && cupones.length > 0 && (
         <div className="rounded-xl border border-gray-200 p-4">
           <h2 className="mb-4 text-sm font-semibold text-gray-900">Cupones activos</h2>
           <ul className="divide-y divide-gray-200">

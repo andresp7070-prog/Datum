@@ -25,11 +25,16 @@ export function DirectorioClientes({
   etapas,
   mostrarConfigEtapas,
   mostrarPrioridad,
+  mostrarEtapa,
 }: {
   contactos: Contacto[];
   etapas: Etapa[];
   mostrarConfigEtapas: boolean;
   mostrarPrioridad: boolean;
+  // La etapa del cliente (la etiqueta de cada fila, su filtro y la columna del
+  // CSV) es del CRM de leads. En el CRM de ventas no se muestra: un cliente que
+  // compra no es un lead en un embudo.
+  mostrarEtapa: boolean;
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [etapaFiltro, setEtapaFiltro] = useState("todas");
@@ -56,7 +61,9 @@ export function DirectorioClientes({
     nombre: contacto.nombre,
     telefono: contacto.telefono ?? "",
     email: contacto.email ?? "",
-    etapa: (contacto.etapa_id && nombrePorEtapa.get(contacto.etapa_id)) ?? "—",
+    ...(mostrarEtapa
+      ? { etapa: (contacto.etapa_id && nombrePorEtapa.get(contacto.etapa_id)) ?? "—" }
+      : {}),
     empresa: contacto.empresa_cliente ?? "",
   }));
 
@@ -71,7 +78,7 @@ export function DirectorioClientes({
               { clave: "nombre", titulo: "Nombre" },
               { clave: "telefono", titulo: "Teléfono" },
               { clave: "email", titulo: "Correo" },
-              { clave: "etapa", titulo: "Etapa" },
+              ...(mostrarEtapa ? [{ clave: "etapa", titulo: "Etapa" }] : []),
               { clave: "empresa", titulo: "Empresa" },
             ]}
             nombreArchivo="clientes.csv"
@@ -100,18 +107,20 @@ export function DirectorioClientes({
           placeholder="Buscar por nombre o empresa"
           className="w-full max-w-xs rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none"
         />
-        <select
-          value={etapaFiltro}
-          onChange={(e) => setEtapaFiltro(e.target.value)}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none"
-        >
-          <option value="todas">Todas</option>
-          {etapas.map((etapa) => (
-            <option key={etapa.id} value={etapa.id}>
-              {etapa.nombre}
-            </option>
-          ))}
-        </select>
+        {mostrarEtapa && (
+          <select
+            value={etapaFiltro}
+            onChange={(e) => setEtapaFiltro(e.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none"
+          >
+            <option value="todas">Todas</option>
+            {etapas.map((etapa) => (
+              <option key={etapa.id} value={etapa.id}>
+                {etapa.nombre}
+              </option>
+            ))}
+          </select>
+        )}
         {mostrarPrioridad && <PrioridadFiltro valor={prioridadFiltro} onChange={setPrioridadFiltro} />}
       </div>
 
@@ -138,9 +147,11 @@ export function DirectorioClientes({
                     </div>
                   )}
                 </div>
-                <span className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-600">
-                  {(contacto.etapa_id && nombrePorEtapa.get(contacto.etapa_id)) ?? "—"}
-                </span>
+                {mostrarEtapa && (
+                  <span className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-600">
+                    {(contacto.etapa_id && nombrePorEtapa.get(contacto.etapa_id)) ?? "—"}
+                  </span>
+                )}
               </Link>
             </li>
           ))}

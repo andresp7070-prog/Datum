@@ -4,6 +4,7 @@ import Link from "next/link";
 import { obtenerContextoPunto } from "@/lib/puntos";
 import { ahoraFecha, formatoDiaCorto, formatoFecha } from "@/lib/fecha";
 import { DescargarCsv } from "@/components/descargar-csv";
+import { estadoCupon } from "@/lib/cupones";
 
 type Promocion = {
   id: string;
@@ -29,17 +30,6 @@ type Cupon = {
 
 function formatoMoneda(valor: number) {
   return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
-}
-
-// Un cupón con fecha de vencimiento ya pasada sigue con estado 'activo' en la
-// base de datos (nada lo cambia solo), así que acá se calcula el estado real.
-function estadoCupon(cupon: Cupon, hoy: string) {
-  if (cupon.estado === "usado") return { etiqueta: "Usado", clase: "text-gray-400", vigente: false };
-  if (cupon.estado === "cancelado") return { etiqueta: "Cancelado", clase: "text-gray-400", vigente: false };
-  if (cupon.estado === "vencido" || (cupon.fecha_vencimiento && cupon.fecha_vencimiento < hoy)) {
-    return { etiqueta: "Vencido", clase: "text-amber-600", vigente: false };
-  }
-  return { etiqueta: "Activo", clase: "text-green-700", vigente: true };
 }
 
 const etiquetaTipo: Record<string, string> = {

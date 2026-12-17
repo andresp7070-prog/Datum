@@ -38,11 +38,15 @@ export default async function CrmPage() {
     await supabase.rpc("aplicar_reglas_inactividad_crm", { p_empresa_id: perfil.empresa_id });
   }
 
-  const { data: etapas } = await supabase
-    .from("crm_etapas")
-    .select("id, nombre, orden")
-    .eq("empresa_id", perfil.empresa_id)
-    .order("orden");
+  // Las etapas solo se muestran en el CRM de leads (la etiqueta de cada cliente,
+  // su filtro y la columna del CSV) — en el de ventas ni se piden.
+  const { data: etapas } = esCrmDeLeads
+    ? await supabase
+        .from("crm_etapas")
+        .select("id, nombre, orden")
+        .eq("empresa_id", perfil.empresa_id)
+        .order("orden")
+    : { data: [] as { id: string; nombre: string; orden: number }[] };
 
   const { data: contactos } = await supabase
     .from("crm_contactos")
@@ -74,6 +78,7 @@ export default async function CrmPage() {
       etapas={etapas ?? []}
       mostrarConfigEtapas={esCrmDeLeads}
       mostrarPrioridad={esCrmDeLeads}
+      mostrarEtapa={esCrmDeLeads}
     />
   );
 }

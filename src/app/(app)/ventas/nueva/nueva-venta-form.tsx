@@ -475,19 +475,17 @@ export function NuevaVentaForm({
     !esApartado && contactoId && cuponElegidoId
       ? (cuponesCliente.find((cupon) => cupon.id === cuponElegidoId) ?? null)
       : null;
-  // Un cupón se usa COMPLETO o no se usa: si la compra vale menos que su saldo, no
-  // cabe. Si ya estaba elegido y la compra bajó (se quitó un producto), se avisa y no
-  // se deja guardar hasta que se agregue más o se elija "No usar cupón".
+  // Un cupón mayor que la compra sí se puede usar. Uno de devolución se descuenta hasta
+  // donde alcance y conserva el resto como saldo; cualquier otro se usa completo y lo
+  // que sobre se pierde. (La base de datos hace esta misma cuenta al guardar.)
   const usoDelCupon = cuponElegido
-    ? aplicacionDeCupon(cuponElegido.saldo, total)
-    : { cabe: true, aplicado: 0, aPagar: total, faltan: 0 };
-  const cuponNoCabe = cuponElegido !== null && !usoDelCupon.cabe;
-  const cuponCubreTodo = cuponElegido !== null && usoDelCupon.cabe && total > 0 && usoDelCupon.aPagar <= 0;
+    ? aplicacionDeCupon(cuponElegido.saldo, total, cuponElegido.conservaSaldo)
+    : { aplicado: 0, aPagar: total, sobra: 0, perdido: 0 };
+  const cuponCubreTodo = cuponElegido !== null && total > 0 && usoDelCupon.aPagar <= 0;
   // Valores simples (no el objeto del cupón) para usarlos dentro de guardar().
   const cuponId = cuponElegido?.id ?? null;
   const cuponAplicado = usoDelCupon.aplicado;
   const cuponAPagar = usoDelCupon.aPagar;
-  const saldoDelCuponElegido = cuponElegido?.saldo ?? 0;
 
   async function guardar() {
     setError(null);
@@ -557,11 +555,6 @@ export function NuevaVentaForm({
       }
     } else if (cuponId !== null && !(total > 0)) {
       setError("No se puede usar un cupón en una venta sin valor.");
-      return;
-    } else if (cuponNoCabe) {
-      setError(
-        `El cupón elegido es de ${formatoPesos(saldoDelCuponElegido)} y se usa completo: la compra tiene que ser de ${formatoPesos(saldoDelCuponElegido)} o más. Agrega productos o elige "No usar cupón".`,
-      );
       return;
     } else if (!metodoPago && !cuponCubreTodo) {
       setError("Selecciona un método de pago.");
@@ -1293,7 +1286,9 @@ export function NuevaVentaForm({
               ) : (
                 <>
                   <p className="mb-2 text-xs text-gray-400">
-                    Un cupón se usa completo: la compra tiene que valer lo mismo que el cupón o más.
+                    Un cupón de devolución se descuenta hasta donde alcance y conserva su saldo. Los
+                    demás cupones se usan completos en una sola compra: si la compra vale menos, se
+                    pierde la diferencia.
                   </p>
                   <div className="space-y-1.5">
                     <label className="flex items-center gap-2 text-sm text-gray-700">
@@ -1305,53 +1300,48 @@ export function NuevaVentaForm({
                       />
                       No usar cupón
                     </label>
-                    {cuponesCliente.map((cupon) => {
-                      // Un cupón que vale más que la compra no se puede usar: saldría a
-                      // medias. Se muestra apagado, con el motivo.
-                      const cabe = aplicacionDeCupon(cupon.saldo, total).cabe;
-                      return (
-                        <label
-                          key={cupon.id}
-                          className={`flex items-start gap-2 text-sm ${cabe ? "text-gray-700" : "text-gray-400"}`}
-                        >
-                          <input
-                            type="radio"
-                            name="cupon"
-                            className="mt-0.5"
-                            checked={cuponElegidoId === cupon.id}
-                            disabled={!cabe}
-                            onChange={() => setCuponElegidoId(cupon.id)}
-                          />
-                          <span>
-                            {cupon.saldo < cupon.monto ? (
-                              <>
-                                Cupón con {formatoPesos(cupon.saldo)} disponibles
-                                <span className="text-gray-400"> (era de {formatoPesos(cupon.monto)})</span>
-                              </>
-                            ) : (
-                              <>Cupón de {formatoPesos(cupon.saldo)}</>
-                            )}
-                            <span className="block text-xs text-gray-400">
-                              {cupon.fechaVencimiento
-                                ? `vence el ${formatoDiaCorto(cupon.fechaVencimiento)}`
-                                : "sin fecha de vencimiento"}
-                              {cupon.ventaOrigen ? ` · devolución de la venta #${cupon.ventaOrigen}` : ""}
-                            </span>
-                            {!cabe && (
-                              <span className="block text-xs text-amber-700">
-                                Se usa completo: la compra tiene que ser de {formatoPesos(cupon.saldo)} o más.
-                              </span>
-                            )}
+                    {cuponesCliente.map((cupon) => (
+                      <label key={cupon.id} className="flex items-start gap-2 text-sm text-gray-700">
+                        <input
+                          type="radio"
+                          name="cupon"
+                          className="mt-0.5"
+                          checked={cuponElegidoId === cupon.id}
+                          onChange={() => setCuponElegidoId(cupon.id)}
+                        />
+                        <span>
+                          {cupon.saldo < cupon.monto ? (
+                            <>
+                              Cupón con {formatoPesos(cupon.saldo)} disponibles
+                              <span className="text-gray-400"> (era de {formatoPesos(cupon.monto)})</span>
+                            </>
+                          ) : (
+                            <>Cupón de {formatoPesos(cupon.saldo)}</>
+                          )}
+                          <span className="block text-xs text-gray-400">
+                            {cupon.fechaVencimiento
+                              ? `vence el ${formatoDiaCorto(cupon.fechaVencimiento)}`
+                              : "sin fecha de vencimiento"}
+                            {cupon.ventaOrigen ? ` · devolución de la venta #${cupon.ventaOrigen}` : ""}
                           </span>
-                        </label>
-                      );
-                    })}
+                          {!cupon.conservaSaldo && (
+                            <span className="block text-xs text-gray-400">
+                              Se usa completo en una sola compra.
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    ))}
                   </div>
-                  {cuponNoCabe && (
-                    <p className="mt-2 text-xs text-red-600">
-                      El cupón elegido es de {formatoPesos(saldoDelCuponElegido)} y se usa completo: la
-                      compra tiene que ser de {formatoPesos(saldoDelCuponElegido)} o más. Agrega productos
-                      o elige &quot;No usar cupón&quot;.
+                  {cuponElegido && total > 0 && usoDelCupon.sobra > 0 && (
+                    <p className="mt-2 text-xs text-gray-500">
+                      Al cupón le quedarán {formatoPesos(usoDelCupon.sobra)} para otra compra.
+                    </p>
+                  )}
+                  {cuponElegido && total > 0 && usoDelCupon.perdido > 0 && (
+                    <p className="mt-2 text-xs text-amber-700">
+                      Este cupón se usa completo en una sola compra: se perderán{" "}
+                      {formatoPesos(usoDelCupon.perdido)} que la compra no alcanza a usar.
                     </p>
                   )}
                 </>
@@ -1385,7 +1375,7 @@ export function NuevaVentaForm({
                 </>
               )}
             </div>
-            {cuponElegido && usoDelCupon.cabe ? (
+            {cuponElegido ? (
               <div className="text-right">
                 <p className="text-xs text-gray-500">
                   Productos {formatoPesos(total)} − cupón {formatoPesos(usoDelCupon.aplicado)}

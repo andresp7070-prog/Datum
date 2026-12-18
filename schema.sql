@@ -2380,6 +2380,10 @@ create table cupones (
   id uuid primary key default gen_random_uuid(),
   empresa_id uuid references empresas(id) not null,
   contacto_id uuid references crm_contactos(id) not null,
+  -- De qué devolución salió el cupón. Es lo que distingue cómo se gasta (ver
+  -- registrar_venta()): uno de devolución es plata del cliente y conserva su saldo
+  -- hasta gastarse todo; uno sin devolución (null, p. ej. de una iniciativa) se usa
+  -- completo en una sola compra y lo que sobre se pierde.
   devolucion_id uuid references devoluciones(id),
   monto numeric(12,2) not null,
   monto_usado numeric(12,2) not null default 0,
@@ -2646,8 +2650,16 @@ begin
                and v_cupon.estado in ('activo', 'usado')
                and (v_cupon.fecha_vencimiento is null or v_cupon.fecha_vencimiento >= hoy_colombia())
             then
+              -- Un cupón 'usado' ya no tiene saldo: lo que vuelve es lo que esta
+              -- venta le había descontado, y el saldo queda en exactamente esa
+              -- parte (monto − lo que sigue gastado). Si se había usado completo en
+              -- una compra menor que su saldo, lo que se perdió entonces no revive.
+              -- En uno 'activo' (todavía con saldo) la parte se suma a ese saldo.
               update cupones
-              set monto_usado = greatest(monto_usado - v_parte, 0),
+              set monto_usado = case
+                    when estado = 'usado' then greatest(monto - v_parte, 0)
+                    else greatest(monto_usado - v_parte, 0)
+                  end,
                   estado = 'activo'
               where id = v_cupon_id;
               v_restituido := v_parte;
@@ -3825,13 +3837,18 @@ $$;
 -- Si algo falla a mitad de camino, no queda nada guardado a medias.
 --
 -- Cupón (agregado 2026-12-18): si llega p_cupon_id, se usa como parte del pago.
--- Un cupón se usa COMPLETO o no se usa (pedido de Andrés, 2026-12-18): se descuenta
--- todo su saldo, y por eso la compra tiene que valer al menos eso — si vale menos,
--- la función se niega (nunca se gasta "a medias" ni queda saldo sobrante, y el
--- cliente nunca pierde la diferencia en silencio). Queda guardado en
--- ventas.cupon_id / cupon_monto, y ventas.monto pasa a ser lo que el cliente de
--- verdad paga (productos − cupón). El cupón se bloquea mientras se usa (for
--- update), así dos ventas al mismo tiempo nunca gastan el mismo saldo dos veces.
+-- Un cupón mayor que la compra SÍ se puede usar (pedido de Andrés, 2026-12-18), y
+-- qué pasa con lo que sobra depende de dónde viene el cupón:
+--   · Cupón de una DEVOLUCIÓN (devolucion_id no nulo): es plata del cliente. Se
+--     descuenta lo que alcance — el menor entre su saldo y lo que valen los
+--     productos — y si le sobra saldo sigue 'activo' hasta que se gaste todo.
+--   · Cualquier OTRO cupón (devolucion_id nulo, p. ej. de una iniciativa): se usa
+--     completo en UNA sola compra. Si la compra vale menos que su saldo igual se
+--     usa, la diferencia se pierde y el cupón queda 'usado'.
+-- Queda guardado en ventas.cupon_id / cupon_monto (lo que de verdad descontó), y
+-- ventas.monto pasa a ser lo que el cliente de verdad paga (productos − cupón). El
+-- cupón se bloquea mientras se usa (for update), así dos ventas al mismo tiempo
+-- nunca gastan el mismo saldo dos veces.
 -- Sin p_cupon_id, la función se comporta exactamente igual que antes.
 --
 -- La versión anterior (11 parámetros, sin p_cupon_id) se borra acá: con las dos
@@ -3947,15 +3964,10 @@ begin
       raise exception 'No se puede usar un cupón en una venta sin valor.';
     end if;
 
-    -- Se usa COMPLETO: se descuenta todo el saldo, así que los productos tienen
-    -- que valer al menos eso. (Los pesos se muestran con punto de miles, como en
-    -- la pantalla.)
-    if v_monto_total < v_cupon.monto - v_cupon.monto_usado then
-      raise exception 'Este cupón es de $% y se usa completo: la compra tiene que ser de $% o más.',
-        replace(to_char(v_cupon.monto - v_cupon.monto_usado, 'FM999,999,999,999'), ',', '.'),
-        replace(to_char(v_cupon.monto - v_cupon.monto_usado, 'FM999,999,999,999'), ',', '.');
-    end if;
-    v_cupon_aplicado := v_cupon.monto - v_cupon.monto_usado;
+    -- Lo que alcance: el saldo del cupón o lo que valen los productos, lo menor.
+    -- (Si el cupón no es de una devolución y la compra vale menos que su saldo, la
+    -- diferencia se pierde: el paso 5 lo deja 'usado' igual.)
+    v_cupon_aplicado := least(v_cupon.monto - v_cupon.monto_usado, v_monto_total);
   end if;
 
   -- 3. Crear la venta. monto = lo que el cliente de verdad paga: los productos
@@ -3984,13 +3996,19 @@ begin
     );
   end loop;
 
-  -- 5. Gastar el cupón: se usó completo, así que queda 'usado'. (Se hace al
-  --    final: si algo de arriba falla — por ejemplo no alcanza el stock — todo
-  --    se deshace junto, cupón incluido.)
+  -- 5. Gastar el cupón. Uno de devolución solo pasa a 'usado' cuando se agota
+  --    (si le sobra saldo, sigue 'activo' para la próxima compra); cualquier otro
+  --    pasa a 'usado' siempre, porque se usa completo y lo que sobre se pierde.
+  --    (Se hace al final: si algo de arriba falla — por ejemplo no alcanza el
+  --    stock — todo se deshace junto, cupón incluido.)
   if p_cupon_id is not null then
     update cupones
     set monto_usado = monto_usado + v_cupon_aplicado,
-        estado = 'usado'
+        estado = case
+                   when v_cupon.devolucion_id is null then 'usado'
+                   when monto_usado + v_cupon_aplicado >= monto then 'usado'
+                   else estado
+                 end
     where id = p_cupon_id;
   end if;
 

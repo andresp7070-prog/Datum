@@ -59,9 +59,12 @@ export function resumirCupones(
 //
 // Es la MISMA cuenta que hace registrar_venta() en la base de datos — y quien
 // manda es la base de datos: esto solo sirve para mostrar el resultado en
-// pantalla antes de guardar. Un cupón se usa COMPLETO o no se usa (pedido de
-// Andrés, 2026-12-18): se descuenta todo su saldo, así que la compra tiene que
-// valer al menos eso. Nunca se gasta "a medias" ni queda saldo sobrante.
+// pantalla antes de guardar. Un cupón mayor que la compra SÍ se puede usar
+// (pedido de Andrés, 2026-12-18), y lo que sobra depende de dónde viene:
+//  · Cupón de una DEVOLUCIÓN (conservaSaldo = true): es plata del cliente. Se
+//    descuenta lo que alcance y el resto queda de saldo para otra compra.
+//  · Cualquier OTRO cupón (p. ej. de una iniciativa): se usa completo en una
+//    sola compra. Si la compra vale menos que su saldo, la diferencia se pierde.
 // ---------------------------------------------------------------------------
 export function saldoDelCupon(cupon: {
   monto: number | string;
@@ -71,23 +74,45 @@ export function saldoDelCupon(cupon: {
 }
 
 export type AplicacionDeCupon = {
-  // La compra alcanza para usar el cupón completo.
-  cabe: boolean;
-  // Lo que el cupón cubre de esta venta: todo su saldo si cabe, 0 si no cabe.
+  // Lo que el cupón cubre de esta venta: el menor entre su saldo y lo que valen los
+  // productos.
   aplicado: number;
   // Lo que el cliente de verdad paga (los productos menos el cupón).
   aPagar: number;
-  // Lo que le falta a la compra para poder usar el cupón (0 si ya cabe).
-  faltan: number;
+  // Lo que le queda de saldo al cupón para otra compra (solo un cupón de devolución).
+  sobra: number;
+  // Lo que se pierde porque el cupón se usa completo en una compra menor (solo un
+  // cupón que no es de una devolución).
+  perdido: number;
 };
 
-export function aplicacionDeCupon(saldo: number, totalProductos: number): AplicacionDeCupon {
+export function aplicacionDeCupon(
+  saldo: number,
+  totalProductos: number,
+  conservaSaldo: boolean,
+): AplicacionDeCupon {
   const total = Math.max(0, totalProductos);
   const disponible = Math.max(0, saldo);
-  if (disponible <= 0 || total < disponible) {
-    return { cabe: false, aplicado: 0, aPagar: total, faltan: Math.max(0, disponible - total) };
-  }
-  return { cabe: true, aplicado: disponible, aPagar: total - disponible, faltan: 0 };
+  const aplicado = Math.min(disponible, total);
+  const resto = disponible - aplicado;
+  return {
+    aplicado,
+    aPagar: total - aplicado,
+    sobra: conservaSaldo ? resto : 0,
+    perdido: conservaSaldo ? 0 : resto,
+  };
+}
+
+// Lo que se perdió de un cupón que se usó completo en una compra menor que su saldo
+// (un cupón que no es de una devolución): quedó 'usado' pero sin gastar todo. Un
+// cupón de devolución nunca pierde nada — conserva su saldo hasta agotarse.
+export function montoPerdidoDelCupon(cupon: {
+  monto: number | string;
+  monto_usado: number | string;
+  estado: EstadoGuardadoDelCupon;
+}): number {
+  if (cupon.estado !== "usado") return 0;
+  return Math.max(0, Number(cupon.monto) - Number(cupon.monto_usado));
 }
 
 // ---------------------------------------------------------------------------
@@ -141,6 +166,9 @@ export type CuponDisponible = {
   fechaVencimiento: string | null;
   // Número de la venta cuya devolución lo originó, si se sabe.
   ventaOrigen: number | null;
+  // true si el cupón salió de una devolución: conserva su saldo hasta gastarse todo.
+  // Si es false se usa completo en una sola compra y lo que sobre se pierde.
+  conservaSaldo: boolean;
 };
 
 // ---------------------------------------------------------------------------

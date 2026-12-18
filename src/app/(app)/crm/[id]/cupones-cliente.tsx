@@ -1,6 +1,7 @@
 import {
   agruparUsosPorCupon,
   estadoCupon,
+  montoPerdidoDelCupon,
   resumirCupones,
   type EstadoGuardadoDelCupon,
   type UsoDeCupon,
@@ -92,7 +93,11 @@ export function CuponesCliente({
           )}
           <ul className="divide-y divide-gray-200">
             {filas.map(({ cupon, estado }) => {
-              const disponible = Number(cupon.monto) - Number(cupon.monto_usado);
+              // Un cupón 'usado' no tiene saldo: si se usó completo en una compra
+              // menor, lo que no alcanzó a usarse se perdió (no es "disponible").
+              const perdido = montoPerdidoDelCupon(cupon);
+              const disponible =
+                cupon.estado === "usado" ? 0 : Number(cupon.monto) - Number(cupon.monto_usado);
               const ventaOrigen = cupon.devoluciones?.ventas?.numero_venta;
               const ventasQueLoUsaron = usosPorCupon.get(cupon.id) ?? [];
               return (
@@ -118,6 +123,12 @@ export function CuponesCliente({
                           : ""}
                       </p>
                     ))}
+                    {perdido > 0 && (
+                      <p className="text-xs text-amber-700">
+                        Se usó completo en una sola compra: se perdieron {formatoMoneda(perdido)} que no
+                        alcanzaron a usarse.
+                      </p>
+                    )}
                   </div>
                   <div className="text-right">
                     <p className="whitespace-nowrap font-medium text-gray-900">

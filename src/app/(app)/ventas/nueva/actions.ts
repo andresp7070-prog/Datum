@@ -57,7 +57,7 @@ export async function obtenerCuponesDelCliente(
   const { data, error } = await supabase
     .from("cupones")
     .select(
-      "id, monto, monto_usado, fecha_vencimiento, estado, created_at, devoluciones ( ventas ( numero_venta ) )",
+      "id, monto, monto_usado, fecha_vencimiento, estado, created_at, devolucion_id, devoluciones ( ventas ( numero_venta ) )",
     )
     .eq("contacto_id", contactoId)
     .eq("estado", "activo");
@@ -71,6 +71,7 @@ export async function obtenerCuponesDelCliente(
     fecha_vencimiento: string | null;
     estado: EstadoGuardadoDelCupon;
     created_at: string;
+    devolucion_id: string | null;
     devoluciones: { ventas: { numero_venta: number | null } | null } | null;
   }[];
 
@@ -92,6 +93,9 @@ export async function obtenerCuponesDelCliente(
       saldo: saldoDelCupon(fila),
       fechaVencimiento: fila.fecha_vencimiento,
       ventaOrigen: fila.devoluciones?.ventas?.numero_venta ?? null,
+      // Un cupón de devolución conserva su saldo; cualquier otro se usa completo. Solo se
+      // dice que conserva saldo cuando de verdad se sabe de qué devolución salió.
+      conservaSaldo: Boolean(fila.devolucion_id),
     }));
 
   return { cupones, error: null };

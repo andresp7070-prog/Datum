@@ -340,7 +340,19 @@ export async function crearYValidarFacturaFactus(
 // la factura y sus notas siempre cuadren. Sin cupón vale 1 y nada cambia. Se ajusta el
 // precio de cada línea (y no un descuento aparte) porque así no hace falta ningún campo
 // nuevo del lado de Factus.
-const IVA_FACTURA = 0.19;
+const PORCENTAJE_IVA_FACTURA = 19;
+const IVA_FACTURA = PORCENTAJE_IVA_FACTURA / 100;
+
+// Divide dos enteros positivos redondeando al entero más cercano; si queda JUSTO en la mitad,
+// lo manda al par (la regla de Factus, ver el cálculo del monto en construirItemsFactura()).
+function dividirRedondeandoAlPar(numerador: number, divisor: number): number {
+  const resto = numerador % divisor;
+  const cociente = (numerador - resto) / divisor;
+  const dobleResto = resto * 2;
+  if (dobleResto > divisor) return cociente + 1;
+  if (dobleResto < divisor) return cociente;
+  return cociente % 2 === 0 ? cociente : cociente + 1;
+}
 
 export function construirItemsFactura(
   itemsVenta: {
@@ -370,21 +382,31 @@ export function construirItemsFactura(
       price,
       unitMeasureCode: "94",
       standardCode: "1",
-      taxes: responsableIva ? [{ code: "01", rate: 19 }] : [{ isExcluded: true }],
+      taxes: responsableIva ? [{ code: "01", rate: PORCENTAJE_IVA_FACTURA }] : [{ isExcluded: true }],
     };
   });
-  // El monto tiene que cuadrar EXACTO con lo que Factus calcula a partir
-  // de estos mismos items (base + IVA si aplica) — no alcanza con un
-  // total ya redondeado aparte, porque redondear el precio sin IVA a 2
-  // decimales por ítem puede desviarlo unos centavos del total original.
-  const monto =
-    Math.round(
-      items.reduce(
-        (suma, item) => suma + item.price * item.quantity * (responsableIva ? 1 + IVA_FACTURA : 1),
-        0,
-      ) * 100,
-    ) / 100;
-  return { items, monto };
+  // El monto tiene que cuadrar EXACTO con el total que calcula Factus a partir de estos
+  // mismos items, o Factus rechaza la factura ("La suma de todos los detalles de pago no es
+  // igual al total de la factura"). Su regla — medida contra el sandbox real el 2026-12-18 con
+  // más de 100 ventas de prueba (incluidas cantidades con decimales), sin ninguna excepción —
+  // es: por CADA LÍNEA, la base es precio × cantidad redondeada a centavos y el IVA es el 19%
+  // de esa misma base EXACTA (sin redondear antes) redondeado a centavos, los dos redondeos con
+  // "la mitad va al par" (un IVA de $19,285 queda en $19,28, no en $19,29); el total es la
+  // suma de las líneas. Antes se sumaba todo sin redondear y se redondeaba UNA sola vez al
+  // final: con dos líneas de $25.000 daba $49.999,99 cuando Factus esperaba $50.000,00, y de
+  // 60 ventas al azar de 1 a 6 líneas la factura se habría rechazado 15 veces. Todo en enteros
+  // para no arrastrar errores de decimales. Límite de Factus descubierto de paso: la cantidad
+  // admite hasta 2 decimales (con 3 responde "El formato del campo cantidad es inválido").
+  const montoCentavos = items.reduce((suma, item) => {
+    // La base exacta de la línea, en centésimas de centavo: precio (centavos) × cantidad (×100).
+    const baseExacta = Math.round(item.price * 100) * Math.round(item.quantity * 100);
+    const baseCentavos = dividirRedondeandoAlPar(baseExacta, 100);
+    const ivaCentavos = responsableIva
+      ? dividirRedondeandoAlPar(baseExacta * PORCENTAJE_IVA_FACTURA, 10000)
+      : 0;
+    return suma + baseCentavos + ivaCentavos;
+  }, 0);
+  return { items, monto: montoCentavos / 100 };
 }
 
 // Factus no siempre trae el motivo dentro de "data": un 409 ("Se encontró una

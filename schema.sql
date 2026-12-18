@@ -2402,11 +2402,12 @@ create table cupones (
 alter table ventas add column if not exists cupon_id uuid references cupones(id);
 alter table ventas add column if not exists cupon_monto numeric(12,2) not null default 0 check (cupon_monto >= 0);
 
--- Devolver una venta pagada con cupón (agregado 2026-12-18). Cuánto del cupón que
--- se usó en la venta le volvió al cliente con esta devolución (0 si la venta no
--- usó cupón, si se resolvió con un cambio, si se rechazó, o si el cupón ya no
--- estaba vigente). Lo llena solo resolver_devolucion(). Sirve para no devolver
--- más de lo que el cupón cubrió, y para mostrarlo en la lista de devoluciones.
+-- Esta columna la llenó, por unas horas del 2026-12-18, una versión de
+-- resolver_devolucion() que le devolvía al cupón de la venta la parte que había
+-- cubierto. Esa idea se quitó el mismo día (ver el comentario de
+-- resolver_devolucion()): una venta pagada con cupón ahora se devuelve con un cupón
+-- NUEVO, y esta columna ya no se usa (siempre vale 0). Se deja en el esquema para no
+-- borrar una columna de las bases sin pedirlo explícitamente.
 alter table devoluciones add column if not exists cupon_restituido numeric(12,2) not null default 0 check (cupon_restituido >= 0);
 
 -- Registra una devolución o garantía en 'pendiente', con sus productos. No
@@ -2461,14 +2462,14 @@ $$;
 -- devolución, no siempre es una unidad por una. Si la resolución es
 -- 'cupon', crea el crédito a favor del cliente.
 --
--- Venta pagada en parte con un cupón (2026-12-18): el reembolso o el cupón nuevo
--- son solo por lo que el cliente pagó en dinero (eso lo topa la aplicación). La
--- parte de lo devuelto que cubrió el cupón de la venta vuelve a ESE cupón, si
--- sigue vigente (no venció ni se canceló): proporcional al valor de lo devuelto,
--- así una devolución parcial devuelve solo su parte y entre todas las
--- devoluciones de la venta nunca vuelve más de lo que el cupón cubrió. Un cambio
--- de producto no devuelve el cupón (el reemplazo ocupa ese valor). Todo pasa en
--- la misma transacción que la aceptación: o queda todo, o no queda nada.
+-- Venta pagada con un cupón (2026-12-18, pedido de Andrés: "entre más simple la
+-- solución mejor"): esta función NO le devuelve nada al cupón con el que se pagó la
+-- venta — ese cupón queda como está. Lo que se devuelve se entrega como un cupón
+-- NUEVO por el valor completo de lo devuelto, o como un cambio de producto. Que no
+-- haya reembolso en dinero en esas ventas, y el tope del monto del cupón nuevo, los
+-- revisa la aplicación (el código de las acciones de devoluciones), no esta función.
+-- (Una versión anterior del mismo día devolvía una parte proporcional al cupón de la
+-- venta; se quitó.)
 create or replace function resolver_devolucion(
   p_devolucion_id uuid,
   p_estado text,                          -- 'aceptada' o 'rechazada'
@@ -2486,14 +2487,6 @@ declare
   v_devolucion record;
   v_item record;
   v_item_cambio record;
-  v_cupon_id uuid;                        -- cupón que se usó en la venta, si usó uno
-  v_cupon_en_venta numeric(12,2);         -- cuánto cubrió ese cupón en la venta
-  v_cupon record;
-  v_total_venta numeric;                  -- lo que valían los productos de la venta
-  v_valor_devuelto numeric;               -- lo que valen los productos de ESTA devolución
-  v_ya_restituido numeric;                -- lo que ya volvió al cupón con devoluciones anteriores
-  v_parte numeric(12,2);
-  v_restituido numeric(12,2) := 0;
 begin
   select * into v_devolucion from devoluciones where id = p_devolucion_id;
   if v_devolucion.id is null then
@@ -2585,89 +2578,6 @@ begin
       insert into cupones (empresa_id, contacto_id, devolucion_id, monto, fecha_vencimiento)
       values (v_devolucion.empresa_id, v_devolucion.contacto_id, p_devolucion_id, p_cupon_monto, p_cupon_vencimiento);
     end if;
-
-    -- Venta pagada en parte con un cupón: la parte de lo devuelto que cubrió ese
-    -- cupón vuelve al cupón, si sigue vigente. Con un cambio de producto no
-    -- vuelve nada: el reemplazo ocupa ese valor.
-    if p_resolucion in ('reembolso', 'cupon') then
-      select v.cupon_id, v.cupon_monto
-      into v_cupon_id, v_cupon_en_venta
-      from ventas v
-      where v.id = v_devolucion.venta_id;
-
-      if v_cupon_id is not null and coalesce(v_cupon_en_venta, 0) > 0 then
-        -- El cupón se bloquea ANTES de calcular nada, igual que cuando se gasta
-        -- (registrar_venta): si otra persona lo está usando o le está devolviendo
-        -- saldo en este mismo momento, esta espera a que termine y ya ve lo que
-        -- dejó — dos devoluciones de las mismas unidades al mismo tiempo no
-        -- pueden devolver el cupón dos veces.
-        select * into v_cupon from cupones where id = v_cupon_id for update;
-
-        if found then
-          -- Lo que valían los productos de toda la venta, y lo que valen los de
-          -- esta devolución — a los precios de la venta, con el promedio
-          -- ponderado por producto (un mismo producto puede venir en más de una
-          -- línea, como en un 2x1). La misma cuenta que hace la aplicación al
-          -- mostrar el "valor de lo devuelto".
-          select coalesce(sum(vi.cantidad * vi.precio_unitario), 0)
-          into v_total_venta
-          from ventas_items vi
-          where vi.venta_id = v_devolucion.venta_id;
-
-          select coalesce(sum(di.cantidad * pp.precio), 0)
-          into v_valor_devuelto
-          from devoluciones_items di
-          cross join lateral (
-            select sum(vi.cantidad * vi.precio_unitario) / nullif(sum(vi.cantidad), 0) as precio
-            from ventas_items vi
-            where vi.venta_id = v_devolucion.venta_id
-              and (
-                (di.item_id is not null and vi.item_id = di.item_id)
-                or (di.item_id is null and di.nombre_libre is not null
-                    and vi.item_id is null and vi.nombre_libre = di.nombre_libre)
-              )
-          ) pp
-          where di.devolucion_id = p_devolucion_id;
-
-          if v_total_venta > 0 and v_valor_devuelto > 0 then
-            -- Lo que ya volvió al cupón con otras devoluciones aceptadas de esta
-            -- venta: entre todas nunca pueden devolver más de lo que el cupón
-            -- cubrió.
-            select coalesce(sum(d.cupon_restituido), 0)
-            into v_ya_restituido
-            from devoluciones d
-            where d.venta_id = v_devolucion.venta_id
-              and d.estado = 'aceptada';
-
-            v_parte := least(
-              round(v_cupon_en_venta * least(v_valor_devuelto, v_total_venta) / v_total_venta),
-              greatest(v_cupon_en_venta - v_ya_restituido, 0)
-            );
-
-            -- Solo vuelve si el cupón sigue vigente: no venció (vence al terminar
-            -- su día) ni se canceló.
-            if v_parte > 0
-               and v_cupon.estado in ('activo', 'usado')
-               and (v_cupon.fecha_vencimiento is null or v_cupon.fecha_vencimiento >= hoy_colombia())
-            then
-              -- Un cupón 'usado' ya no tiene saldo: lo que vuelve es lo que esta
-              -- venta le había descontado, y el saldo queda en exactamente esa
-              -- parte (monto − lo que sigue gastado). Si se había usado completo en
-              -- una compra menor que su saldo, lo que se perdió entonces no revive.
-              -- En uno 'activo' (todavía con saldo) la parte se suma a ese saldo.
-              update cupones
-              set monto_usado = case
-                    when estado = 'usado' then greatest(monto - v_parte, 0)
-                    else greatest(monto_usado - v_parte, 0)
-                  end,
-                  estado = 'activo'
-              where id = v_cupon_id;
-              v_restituido := v_parte;
-            end if;
-          end if;
-        end if;
-      end if;
-    end if;
   end if;
 
   update devoluciones
@@ -2675,8 +2585,7 @@ begin
       resolucion = case when p_estado = 'aceptada' then p_resolucion else null end,
       monto_reembolso = case when p_resolucion = 'reembolso' then p_monto_reembolso else null end,
       item_cambio_id = case when p_resolucion = 'cambio' then p_item_cambio_id else null end,
-      cantidad_cambio = case when p_resolucion = 'cambio' then p_cantidad_cambio else null end,
-      cupon_restituido = v_restituido
+      cantidad_cambio = case when p_resolucion = 'cambio' then p_cantidad_cambio else null end
   where id = p_devolucion_id;
 end;
 $$;

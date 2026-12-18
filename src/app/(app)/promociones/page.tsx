@@ -8,7 +8,6 @@ import {
   agruparUsosPorCupon,
   estadoCupon,
   montoPerdidoDelCupon,
-  restituidoPorVenta,
   type UsoDeCupon,
 } from "@/lib/cupones";
 
@@ -98,7 +97,6 @@ export default async function PromocionesPage() {
     { data, error: errorPromociones },
     { data: dataCupones, error: errorCupones },
     { data: dataUsos, error: errorUsos },
-    { data: dataRestituido, error: errorRestituido },
   ] = await Promise.all([
     query,
     supabase
@@ -116,23 +114,8 @@ export default async function PromocionesPage() {
       .eq("empresa_id", perfil.empresa_id)
       .not("cupon_id", "is", null)
       .order("fecha", { ascending: false }),
-    // Cuánto del cupón de una venta volvió al cliente porque la venta se devolvió.
-    // También aparte y no fatal.
-    supabase
-      .from("devoluciones")
-      .select("venta_id, cupon_restituido")
-      .eq("empresa_id", perfil.empresa_id)
-      .gt("cupon_restituido", 0),
   ]);
-  const restituidoPorLaVenta = restituidoPorVenta(
-    (dataRestituido ?? []) as { venta_id: string; cupon_restituido: number | string }[],
-  );
-  const usosPorCupon = agruparUsosPorCupon(
-    ((dataUsos ?? []) as unknown as UsoDeCupon[]).map((uso) => ({
-      ...uso,
-      restituido: restituidoPorLaVenta.get(uso.id) ?? 0,
-    })),
-  );
+  const usosPorCupon = agruparUsosPorCupon((dataUsos ?? []) as unknown as UsoDeCupon[]);
 
   const promociones = (data ?? []) as Promocion[];
 
@@ -235,10 +218,10 @@ export default async function PromocionesPage() {
           <p className="text-gray-400">Todavía no hay cupones de clientes.</p>
         ) : (
           <>
-          {(errorUsos ?? errorRestituido) && (
+          {errorUsos && (
             <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
-              No se pudo cargar en qué ventas se usaron los cupones (
-              {(errorUsos ?? errorRestituido)?.message}). La lista de cupones está completa.
+              No se pudo cargar en qué ventas se usaron los cupones ({errorUsos.message}). La lista de
+              cupones está completa.
             </p>
           )}
           <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200">
@@ -269,9 +252,6 @@ export default async function PromocionesPage() {
                       <p key={uso.id} className="text-xs text-green-700">
                         Usado en la venta {uso.numero_venta !== null ? `#${uso.numero_venta}` : ""} ·{" "}
                         {formatoMoneda(Number(uso.cupon_monto))} · {formatoFecha(uso.fecha)}
-                        {uso.restituido && uso.restituido > 0
-                          ? ` · ${formatoMoneda(uso.restituido)} volvieron al cupón por una devolución`
-                          : ""}
                       </p>
                     ))}
                     {perdido > 0 && (

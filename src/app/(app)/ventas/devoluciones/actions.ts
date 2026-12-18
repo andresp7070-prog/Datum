@@ -5,22 +5,19 @@ import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   MENSAJE_ACEPTAR_EN_VENTA_ANULADA,
+  MENSAJE_SIN_REEMBOLSO_CON_CUPON,
   MENSAJE_VENTA_ANULADA,
   claveDeProducto,
   disponiblePorLinea,
   mensajeMontoSobreElTope,
-  mensajeMontoSobreLoPagado,
-  repartirLoDevuelto,
   resumirDevoluciones,
-  soloDevuelveElCupon,
   topeDeMonto,
   validarPedidoDeDevolucion,
+  valorDeLoDevuelto,
   type DevolucionDeVenta,
   type EstadoDevolucion,
   type TipoDevolucion,
 } from "@/lib/devoluciones";
-import { cuponPuedeRecuperarSaldo, type EstadoGuardadoDelCupon } from "@/lib/cupones";
-import { ahoraFecha } from "@/lib/fecha";
 import {
   emitirNotaCreditoDeDevolucion,
   type NotaCreditoEmitida,
@@ -48,17 +45,12 @@ export type DevolucionPrevia = {
   fecha: string;
 };
 
-// El cupón con el que se pagó (en parte) una venta. Al devolverla, el reembolso o el
-// cupón nuevo son solo por lo que el cliente pagó en dinero, y la parte que cubrió
-// este cupón vuelve a él si sigue vigente (ver resolver_devolucion() en schema.sql).
+// El cupón con el que se pagó (en parte) una venta. Una venta así no se reembolsa en
+// dinero: lo que se devuelve se entrega como un cupón nuevo por el valor completo de
+// lo devuelto, o como un cambio de producto; el cupón de la venta no se toca.
 export type CuponDeLaVenta = {
   // Cuánto cubrió el cupón en esa venta (ventas.cupon_monto).
   monto: number;
-  // Si el cupón sigue vigente hoy (no venció ni se canceló) y, por lo tanto, lo que
-  // cubrió puede volver a él; null si no se pudo revisar.
-  recuperable: boolean | null;
-  // "AAAA-MM-DD", o null si no vence nunca (o no se pudo revisar).
-  fechaVencimiento: string | null;
 };
 
 export type VentaEncontrada = {
@@ -80,7 +72,8 @@ export type VentaEncontrada = {
   // aviso — la acción de aceptar lo vuelve a revisar por su cuenta.
   facturaElectronica: { numero: string } | null;
   // El cupón con el que se pagó la venta, si usó uno. Es solo para explicar y
-  // sugerir montos en pantalla: el servidor lo vuelve a revisar al registrar.
+  // ofrecer las opciones correctas en pantalla: el servidor lo vuelve a revisar al
+  // registrar.
   cupon: CuponDeLaVenta | null;
   // Si no se pudo revisar si la venta usó un cupón (no se pierde la pantalla: el
   // servidor igual lo revisa antes de registrar nada).
@@ -108,43 +101,16 @@ async function cargarDevolucionesDeVenta(
   return { error: null, devoluciones: (data ?? []) as unknown as DevolucionConDatos[] };
 }
 
-// El cupón con el que se pagó la venta, si usó uno, y si todavía puede recuperar
-// saldo. Consulta APARTE y no fatal, a propósito: si falla, la pantalla sigue
-// funcionando (el servidor vuelve a revisarlo todo antes de registrar) y solo se
-// pierde la explicación del cupón.
+// El cupón con el que se pagó la venta, si usó uno. Consulta APARTE y no fatal, a
+// propósito: si falla, la pantalla sigue funcionando (el servidor vuelve a revisarlo
+// todo antes de registrar) y solo se pierde la explicación del cupón.
 async function cargarCuponDeLaVenta(
   supabase: SupabaseClient,
   ventaId: string,
 ): Promise<{ cupon: CuponDeLaVenta | null; error: string | null }> {
-  const { data: venta, error } = await supabase
-    .from("ventas")
-    .select("cupon_id, cupon_monto")
-    .eq("id", ventaId)
-    .maybeSingle();
-  if (error) return { cupon: null, error: error.message };
-
-  const monto = Number(venta?.cupon_monto ?? 0);
-  if (!(monto > 0) || !venta?.cupon_id) return { cupon: null, error: null };
-
-  const { data: cupon, error: errorCupon } = await supabase
-    .from("cupones")
-    .select("estado, fecha_vencimiento")
-    .eq("id", venta.cupon_id)
-    .maybeSingle();
-  if (errorCupon || !cupon) {
-    return { cupon: { monto, recuperable: null, fechaVencimiento: null }, error: null };
-  }
-  return {
-    cupon: {
-      monto,
-      recuperable: cuponPuedeRecuperarSaldo(
-        { estado: cupon.estado as EstadoGuardadoDelCupon, fecha_vencimiento: cupon.fecha_vencimiento },
-        ahoraFecha(),
-      ),
-      fechaVencimiento: cupon.fecha_vencimiento,
-    },
-    error: null,
-  };
+  const { error, cuponMonto } = await leerCuponMontoDeLaVenta(supabase, ventaId);
+  if (error) return { cupon: null, error };
+  return { cupon: cuponMonto > 0 ? { monto: cuponMonto } : null, error: null };
 }
 
 export async function buscarVentaParaDevolucion(input: {
@@ -351,12 +317,11 @@ type NotaCreditoDeDevolucion = { numero: string; linkPublico: string; linkQr: st
 
 // Revisa, ANTES de registrar nada, que la respuesta elegida se pueda cumplir: el
 // cupón necesita un cliente del CRM, el cambio necesita stock del producto de
-// reemplazo, y un reembolso o un cupón no pueden pasar de lo que el cliente pagó
-// en dinero por lo que se devuelve (si la venta usó un cupón, la parte que cubrió
-// ese cupón no se da en dinero: vuelve al cupón). Es solo para no registrar algo
-// que se sabe que va a fallar — la función de la base de datos vuelve a revisar
-// sus propias reglas. Devuelve también cuánto cubrió un cupón en la venta (0 si no
-// usó ninguno), para que quien registra sepa si hay que mirar qué volvió al cupón.
+// reemplazo, un reembolso o un cupón no pueden pasar del valor de lo que se devuelve,
+// y si la venta se pagó con un cupón NO se reembolsa en dinero (lo que se devuelve se
+// entrega como un cupón nuevo o como un cambio de producto — pedido de Andrés,
+// 2026-12-18). Es solo para no registrar algo que se sabe que va a fallar — la
+// función de la base de datos vuelve a revisar sus propias reglas.
 async function revisarRespuesta(
   supabase: SupabaseClient,
   empresaId: string,
@@ -366,13 +331,13 @@ async function revisarRespuesta(
     items: ItemDevolucionInput[];
     respuesta: RespuestaAlCliente;
   },
-): Promise<{ error: string | null; cuponEnVenta: number }> {
+): Promise<string | null> {
   const r = input.respuesta;
 
   if (r.resolucion === "cambio") {
-    if (!r.itemCambioId) return { error: "Elige el producto de reemplazo.", cuponEnVenta: 0 };
+    if (!r.itemCambioId) return "Elige el producto de reemplazo.";
     if (!(Number(r.cantidadCambio) > 0)) {
-      return { error: "La cantidad del producto de reemplazo debe ser mayor a cero.", cuponEnVenta: 0 };
+      return "La cantidad del producto de reemplazo debe ser mayor a cero.";
     }
     const { data: producto, error } = await supabase
       .from("inventario_items")
@@ -380,8 +345,8 @@ async function revisarRespuesta(
       .eq("id", r.itemCambioId)
       .eq("empresa_id", empresaId)
       .maybeSingle();
-    if (error) return { error: `No se pudo revisar el producto de reemplazo: ${error.message}`, cuponEnVenta: 0 };
-    if (!producto) return { error: "El producto de reemplazo no existe.", cuponEnVenta: 0 };
+    if (error) return `No se pudo revisar el producto de reemplazo: ${error.message}`;
+    if (!producto) return "El producto de reemplazo no existe.";
     // Al aceptar, la función de la base de datos primero devuelve al inventario
     // lo que vuelve en buen estado y DESPUÉS revisa el stock del reemplazo: si
     // se cambia por el mismo producto, esas unidades cuentan.
@@ -390,73 +355,51 @@ async function revisarRespuesta(
       .reduce((suma, item) => suma + Number(item.cantidad), 0);
     const disponible = Number(producto.cantidad) + quedaranPorDevolucion;
     if (disponible < Number(r.cantidadCambio)) {
-      return {
-        error: `No hay suficiente stock del producto de reemplazo: quedan ${disponible}, se necesitan ${r.cantidadCambio}.`,
-        cuponEnVenta: 0,
-      };
+      return `No hay suficiente stock del producto de reemplazo: quedan ${disponible}, se necesitan ${r.cantidadCambio}.`;
     }
-    return { error: null, cuponEnVenta: 0 };
+    return null;
   }
 
   const esCupon = r.resolucion === "cupon";
   const monto = esCupon ? r.cuponMonto : r.montoReembolso;
   if (esCupon && !input.contactoId) {
-    return { error: "Esta devolución no tiene cliente asociado — no se puede crear un cupón.", cuponEnVenta: 0 };
+    return "Esta devolución no tiene cliente asociado — no se puede crear un cupón.";
   }
-  const mensajeMontoCero = esCupon
-    ? "El monto del cupón debe ser mayor a cero."
-    : "El monto del reembolso debe ser mayor a cero.";
-  // Revisión barata primero: solo un reembolso de exactamente $0 podría ser válido
-  // (ver abajo); cualquier otro monto tiene que ser mayor a cero.
-  if (!(Number(monto) > 0) && !(!esCupon && Number(monto) === 0)) {
-    return { error: mensajeMontoCero, cuponEnVenta: 0 };
+  if (!(Number(monto) > 0)) {
+    return esCupon
+      ? "El monto del cupón debe ser mayor a cero."
+      : "El monto del reembolso debe ser mayor a cero.";
+  }
+
+  // Una venta pagada con un cupón no se reembolsa en dinero. Sin saber si la venta
+  // usó un cupón no se puede dejar pasar un reembolso: se falla cerrado, no se
+  // registra nada.
+  if (!esCupon) {
+    const { error: errorCupon, cuponMonto } = await leerCuponMontoDeLaVenta(supabase, input.ventaId);
+    if (errorCupon) {
+      return `No se pudo revisar si la venta se pagó con un cupón (${errorCupon}), así que no se registró nada. Intenta de nuevo.`;
+    }
+    if (cuponMonto > 0) return MENSAJE_SIN_REEMBOLSO_CON_CUPON;
   }
 
   const { data: lineas, error: errorLineas } = await supabase
     .from("ventas_items")
     .select("id, item_id, nombre_libre, cantidad, precio_unitario")
     .eq("venta_id", input.ventaId);
-  if (errorLineas) {
-    return { error: `No se pudo revisar el valor de lo devuelto: ${errorLineas.message}`, cuponEnVenta: 0 };
-  }
-  // Sin saber si la venta se pagó con un cupón no se puede poner el tope con
-  // seguridad: se falla cerrado, no se registra nada.
-  const { error: errorCupon, cuponMonto } = await leerCuponMontoDeLaVenta(supabase, input.ventaId);
-  if (errorCupon) {
-    return {
-      error: `No se pudo revisar si la venta se pagó con un cupón (${errorCupon}), así que no se registró nada. Intenta de nuevo.`,
-      cuponEnVenta: 0,
-    };
-  }
+  if (errorLineas) return `No se pudo revisar el valor de lo devuelto: ${errorLineas.message}`;
 
-  const reparto = repartirLoDevuelto(
+  const valor = valorDeLoDevuelto(
     lineas ?? [],
     input.items.map((item) => ({
       item_id: item.itemId,
       nombre_libre: item.nombreLibre,
       cantidad: item.cantidad,
     })),
-    cuponMonto,
   );
-
-  // El monto tiene que ser mayor a cero — salvo un reembolso de $0 cuando el cliente
-  // no puso dinero por lo que devuelve (todo lo cubrió el cupón): ahí solo vuelve
-  // el cupón. Un cupón NUEVO nunca puede ser de $0.
-  const reembolsoSoloDelCupon = !esCupon && Number(monto) === 0 && soloDevuelveElCupon(reparto);
-  if (!(Number(monto) > 0) && !reembolsoSoloDelCupon) {
-    return { error: mensajeMontoCero, cuponEnVenta: cuponMonto };
+  if (valor !== null && Number(monto) > topeDeMonto(valor)) {
+    return mensajeMontoSobreElTope(topeDeMonto(valor));
   }
-
-  if (reparto !== null) {
-    const tope = topeDeMonto(reparto.pagado);
-    if (Number(monto) > tope) {
-      return {
-        error: reparto.cupon > 0 ? mensajeMontoSobreLoPagado(tope) : mensajeMontoSobreElTope(tope),
-        cuponEnVenta: cuponMonto,
-      };
-    }
-  }
-  return { error: null, cuponEnVenta: cuponMonto };
+  return null;
 }
 
 // Si algo falla después de registrar la devolución (Factus rechaza la nota, no
@@ -540,15 +483,7 @@ export async function registrarDevolucion(input: {
   motivo: string;
   items: ItemDevolucionInput[];
   respuesta?: RespuestaAlCliente;
-}): Promise<{
-  error: string | null;
-  devolucionId?: string;
-  notaCredito?: NotaCreditoDeDevolucion;
-  // Solo si la venta se pagó en parte con un cupón y se resolvió con reembolso o
-  // cupón: cuánto de ese cupón volvió al cliente (0 si ya no estaba vigente). Se
-  // lee de lo que de verdad guardó la base de datos; undefined si no se pudo leer.
-  cuponRestituido?: number;
-}> {
+}): Promise<{ error: string | null; devolucionId?: string; notaCredito?: NotaCreditoDeDevolucion }> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -566,16 +501,14 @@ export async function registrarDevolucion(input: {
   const problema = await revisarDevolucion(supabase, empresaId, input);
   if (problema) return { error: problema };
 
-  let cuponEnVenta = 0;
   if (input.respuesta) {
-    const revision = await revisarRespuesta(supabase, empresaId, {
+    const problemaRespuesta = await revisarRespuesta(supabase, empresaId, {
       ventaId: input.ventaId,
       contactoId: input.contactoId,
       items: input.items,
       respuesta: input.respuesta,
     });
-    if (revision.error) return { error: revision.error };
-    cuponEnVenta = revision.cuponEnVenta;
+    if (problemaRespuesta) return { error: problemaRespuesta };
   }
 
   const { data: devolucionId, error } = await supabase.rpc("registrar_devolucion", {
@@ -616,20 +549,7 @@ export async function registrarDevolucion(input: {
     { empresaId, topeRevisado: true },
   );
   if (!resultado.error) {
-    // Si la venta se pagó en parte con un cupón, se lee de la base de datos cuánto de
-    // él volvió (consulta aparte y no fatal: si falla, la devolución igual quedó bien
-    // y solo se pierde ese dato en el mensaje).
-    let cuponRestituido: number | undefined;
-    if (cuponEnVenta > 0 && input.respuesta.resolucion !== "cambio") {
-      const { data: fila, error: errorLeer } = await supabase
-        .from("devoluciones")
-        .select("cupon_restituido")
-        .eq("id", id)
-        .eq("empresa_id", empresaId)
-        .maybeSingle();
-      if (!errorLeer && fila) cuponRestituido = Number(fila.cupon_restituido);
-    }
-    return { error: null, devolucionId: id, notaCredito: resultado.notaCredito, cuponRestituido };
+    return { error: null, devolucionId: id, notaCredito: resultado.notaCredito };
   }
 
   const destino = await deshacerDevolucionFallida(supabase, empresaId, id, input.ventaId);

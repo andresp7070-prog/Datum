@@ -24,10 +24,14 @@ export function AvisoNotaCredito({
   facturaNumero,
   resolucion,
   valorDevuelto,
+  conCupon = false,
 }: {
   facturaNumero: string;
   resolucion: "reembolso" | "cambio" | "cupon";
   valorDevuelto: number | null;
+  // La venta se pagó con un cupón: la factura salió por lo que el cliente pagó, así que
+  // la nota acredita esa parte de lo devuelto (no su valor completo).
+  conCupon?: boolean;
 }) {
   if (resolucion === "cambio") {
     return (
@@ -41,7 +45,9 @@ export function AvisoNotaCredito({
     <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
       Esta venta tiene factura electrónica {facturaNumero}. Al confirmar, Datum emite automáticamente la
       nota crédito ante la DIAN
-      {valorDevuelto !== null && ` por lo devuelto (${formatoMoneda(valorDevuelto)})`} y después acepta
+      {valorDevuelto !== null &&
+        ` por ${conCupon ? "lo que se facturó de lo devuelto" : "lo devuelto"} (${formatoMoneda(valorDevuelto)})`}{" "}
+      y después acepta
       la devolución. Si Factus rechaza la nota, la devolución sigue pendiente y no se mueve nada.
     </p>
   );
@@ -51,34 +57,35 @@ export function ResolverDevolucionForm({
   devolucionId,
   tieneCliente,
   catalogo,
-  valorPagado,
-  parteCupon,
+  valorDevuelto,
+  ventaConCupon,
+  valorNotaCredito,
   facturaNumero,
 }: {
   devolucionId: string;
   tieneCliente: boolean;
   catalogo: ItemCatalogo[];
-  // Lo que el cliente pagó en dinero por lo devuelto: lo máximo que se puede
-  // reembolsar o dar en un cupón nuevo. Es todo el valor de lo devuelto, salvo en una
-  // venta pagada en parte con un cupón (esa parte vuelve al cupón, no en dinero).
-  valorPagado: number | null;
-  // Lo que cubrió el cupón de la venta en lo devuelto (0 si la venta no usó cupón).
-  parteCupon: number;
+  valorDevuelto: number | null;
+  // La venta se pagó con un cupón: no se reembolsa en dinero, lo que se devuelve se
+  // entrega como un cupón nuevo por su valor completo o como un cambio (pedido de
+  // Andrés, 2026-12-18).
+  ventaConCupon: boolean;
+  // Lo que acreditará la nota crédito si la venta tiene factura electrónica: el valor
+  // de lo devuelto, o su parte facturada si la venta se pagó con un cupón.
+  valorNotaCredito: number | null;
   // Número de la factura electrónica validada de la venta, si la tiene.
   facturaNumero: string | null;
 }) {
   const router = useRouter();
 
-  // Se escribe de entrada lo que el cliente pagó en dinero como monto del reembolso
-  // o del cupón — quien resuelve lo puede bajar, nunca subir.
-  const tope = valorPagado !== null ? Math.round(valorPagado) : null;
-  const montoSugerido = tope !== null && tope > 0 ? String(tope) : "";
-  // El cliente no puso dinero por lo que devuelve (todo lo cubrió el cupón): solo
-  // vuelve el cupón, y se resuelve como un reembolso de $0.
-  const soloCupon = tope === 0 && parteCupon > 0;
+  // Se escribe de entrada el valor de lo devuelto como monto del reembolso o
+  // del cupón — quien resuelve lo puede cambiar.
+  const montoSugerido = valorDevuelto !== null ? String(Math.round(valorDevuelto)) : "";
 
   const [decision, setDecision] = useState<"aceptada" | "rechazada" | null>(null);
-  const [resolucion, setResolucion] = useState<"reembolso" | "cambio" | "cupon">("reembolso");
+  const [resolucion, setResolucion] = useState<"reembolso" | "cambio" | "cupon">(
+    ventaConCupon ? (tieneCliente ? "cupon" : "cambio") : "reembolso",
+  );
 
   const [montoReembolso, setMontoReembolso] = useState(montoSugerido);
   const [itemCambioId, setItemCambioId] = useState("");
@@ -94,7 +101,7 @@ export function ResolverDevolucionForm({
     setError(null);
 
     if (decision === "aceptada") {
-      if (resolucion === "reembolso" && !soloCupon) {
+      if (resolucion === "reembolso") {
         const monto = Number(montoReembolso) || 0;
         if (!montoReembolso.trim() || monto <= 0) {
           setError("El monto del reembolso debe ser mayor a cero.");
@@ -132,11 +139,7 @@ export function ResolverDevolucionForm({
         estado: decision,
         resolucion: decision === "aceptada" ? resolucion : undefined,
         montoReembolso:
-          decision === "aceptada" && resolucion === "reembolso"
-            ? soloCupon
-              ? 0
-              : Number(montoReembolso)
-            : undefined,
+          decision === "aceptada" && resolucion === "reembolso" ? Number(montoReembolso) : undefined,
         itemCambioId: decision === "aceptada" && resolucion === "cambio" ? itemCambioId : undefined,
         cantidadCambio:
           decision === "aceptada" && resolucion === "cambio" ? Number(cantidadCambio) : undefined,
@@ -187,10 +190,11 @@ export function ResolverDevolucionForm({
       ) : (
         <>
           <div className="flex flex-wrap gap-3 text-sm">
-            <label className="flex items-center gap-1.5">
+            <label className={ventaConCupon ? "flex items-center gap-1.5 text-gray-400" : "flex items-center gap-1.5"}>
               <input
                 type="radio"
                 checked={resolucion === "reembolso"}
+                disabled={ventaConCupon}
                 onChange={() => setResolucion("reembolso")}
               />
               Reembolso
@@ -203,32 +207,28 @@ export function ResolverDevolucionForm({
               />
               Cambio de producto
             </label>
-            <label className={`flex items-center gap-1.5 ${soloCupon ? "text-gray-400" : ""}`}>
+            <label className="flex items-center gap-1.5">
               <input
                 type="radio"
                 checked={resolucion === "cupon"}
-                // Si el cliente no puso dinero por lo que devuelve, no hay nada que
-                // convertir en un cupón nuevo (el de la venta vuelve solo).
-                disabled={soloCupon}
                 onChange={() => setResolucion("cupon")}
               />
               Cupón para compra futura
             </label>
           </div>
 
-          {valorPagado !== null && resolucion !== "cambio" && !soloCupon && (
-            <p className="text-xs text-gray-500">
-              {parteCupon > 0 ? "Lo que el cliente pagó en dinero por lo devuelto" : "Valor de lo devuelto"}:{" "}
-              {formatoMoneda(valorPagado)}. Ya está escrito como monto: puedes bajarlo, pero no subirlo.
-              {parteCupon > 0 &&
-                ` Los ${formatoMoneda(parteCupon)} que cubrió el cupón de la venta no se dan en dinero: vuelven al cupón si sigue vigente.`}
+          {ventaConCupon && (
+            <p className="text-xs text-gray-600">
+              Esta venta se pagó con un cupón, así que no se reembolsa en dinero: lo que se devuelve se
+              entrega como un cupón nuevo por su valor (o como un cambio de producto). El cupón con el
+              que se pagó no se toca.
             </p>
           )}
-          {soloCupon && resolucion !== "cambio" && (
-            <p className="text-xs text-gray-600">
-              El cliente pagó esto por completo con el cupón, así que no hay dinero que reembolsar ni que
-              convertir en un cupón nuevo. Al aceptar, el cupón de la venta vuelve a estar disponible si
-              todavía está vigente.
+
+          {valorDevuelto !== null && resolucion !== "cambio" && (
+            <p className="text-xs text-gray-500">
+              Valor de lo devuelto: {formatoMoneda(valorDevuelto)}. Ya está escrito como monto: puedes
+              bajarlo, pero no subirlo.
             </p>
           )}
 
@@ -236,12 +236,12 @@ export function ResolverDevolucionForm({
             <AvisoNotaCredito
               facturaNumero={facturaNumero}
               resolucion={resolucion}
-              // La factura salió por lo que el cliente pagó, así que la nota acredita eso.
-              valorDevuelto={valorPagado}
+              valorDevuelto={valorNotaCredito}
+              conCupon={ventaConCupon}
             />
           )}
 
-          {resolucion === "reembolso" && !soloCupon && (
+          {resolucion === "reembolso" && (
             <div className="max-w-40">
               <label className="mb-1 block text-xs font-medium text-gray-700">Monto</label>
               <EntradaMoneda

@@ -118,9 +118,6 @@ export function CuponesCliente({
                       <p key={uso.id} className="text-xs text-green-700">
                         Usado en la venta {uso.numero_venta !== null ? `#${uso.numero_venta}` : ""} ·{" "}
                         {formatoMoneda(Number(uso.cupon_monto))} · {formatoFecha(uso.fecha)}
-                        {uso.restituido && uso.restituido > 0
-                          ? ` · ${formatoMoneda(uso.restituido)} volvieron al cupón por una devolución`
-                          : ""}
                       </p>
                     ))}
                     {perdido > 0 && (

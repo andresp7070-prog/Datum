@@ -120,9 +120,10 @@ export function montoPerdidoDelCupon(cupon: {
 //
 // ventas_items guarda los productos a su precio completo (de ahí salen el
 // inventario, el costo y las gráficas), pero el cliente pagó menos: productos −
-// cupón. Cuando hay que mostrar, facturar o devolver "lo que pagó" — la factura
-// electrónica, su nota crédito, el tope de un reembolso — se parte de esa
-// fracción, la MISMA en todos lados para que nunca digan cosas distintas.
+// cupón. Cuando hay que facturar "lo que pagó" — la factura electrónica y sus notas
+// crédito — se parte de esa fracción, la MISMA en todos lados para que nunca digan
+// cosas distintas. (Lo que se le devuelve al cliente al devolver una venta pagada con
+// cupón NO usa esta fracción: es un cupón nuevo por el valor completo del producto.)
 // ---------------------------------------------------------------------------
 
 // Lo que valen los productos de una venta a los precios de la venta (con los
@@ -140,18 +141,6 @@ export function factorDeCobro(totalProductos: number, cuponMonto: number | strin
   const cupon = Number(cuponMonto ?? 0);
   if (!(total > 0) || !(cupon > 0)) return 1;
   return Math.min(1, Math.max(0, (total - cupon) / total));
-}
-
-// ¿El cupón con el que se pagó una venta puede recuperar saldo hoy, porque se
-// devolvió lo que cubrió? Es la misma regla que aplica resolver_devolucion() en la
-// base de datos: no venció (vence al terminar su día) ni se canceló. 'usado' sí
-// sirve: justamente se gastó en esa venta.
-export function cuponPuedeRecuperarSaldo(
-  cupon: { estado: EstadoGuardadoDelCupon; fecha_vencimiento: string | null },
-  hoy: string,
-): boolean {
-  if (cupon.estado === "cancelado" || cupon.estado === "vencido") return false;
-  return !(cupon.fecha_vencimiento && cupon.fecha_vencimiento < hoy);
 }
 
 // Un cupón del cliente que se puede usar HOY en una venta (activo, sin vencer y con
@@ -184,24 +173,7 @@ export type UsoDeCupon = {
   cupon_id: string;
   cupon_monto: number | string;
   anulada: boolean;
-  // Cuánto de lo que cubrió el cupón en esa venta volvió al cliente porque la
-  // venta se devolvió (ver devoluciones.cupon_restituido). Opcional: lo llenan
-  // las pantallas que lo consultan; si no se sabe, se muestra como siempre.
-  restituido?: number;
 };
-
-// Suma, por venta, lo que volvió al cupón con sus devoluciones aceptadas.
-export function restituidoPorVenta(
-  filas: { venta_id: string; cupon_restituido: number | string }[],
-): Map<string, number> {
-  const porVenta = new Map<string, number>();
-  for (const fila of filas) {
-    const monto = Number(fila.cupon_restituido);
-    if (!(monto > 0)) continue;
-    porVenta.set(fila.venta_id, (porVenta.get(fila.venta_id) ?? 0) + monto);
-  }
-  return porVenta;
-}
 
 export function agruparUsosPorCupon(usos: UsoDeCupon[]): Map<string, UsoDeCupon[]> {
   const porCupon = new Map<string, UsoDeCupon[]>();

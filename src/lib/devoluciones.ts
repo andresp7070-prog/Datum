@@ -278,15 +278,43 @@ export function mensajeMontoSobreElTope(tope: number): string {
 
 // ---------------------------------------------------------------------------
 // Devolver una venta que se pagó con un cupón (pedido de Andrés, 2026-12-18:
-// "entre más simple la solución mejor"). Lo que se devuelve se entrega como un
-// cupón NUEVO por el valor completo de lo devuelto (el mismo "Valor de lo
-// devuelto" de arriba, sin descontar lo que cubrió el cupón de la venta) o como un
-// cambio de producto. No se devuelve dinero, y el cupón con el que se pagó la
-// venta no se toca. Vale igual para una devolución parcial que para una total.
-// Una venta se "pagó con un cupón" cuando ventas.cupon_monto es mayor a cero.
+// "entre más simple la solución mejor"). Una venta se "pagó con un cupón" cuando
+// ventas.cupon_monto es mayor a cero. Lo que se devuelve se entrega como un cupón
+// NUEVO por el valor completo de lo devuelto (el mismo "Valor de lo devuelto" de
+// arriba, sin descontar lo que cubrió el cupón de la venta) o como un cambio de
+// producto; el cupón con el que se pagó la venta no se toca.
+//
+// Solo cuando se devuelve la venta COMPLETA (todas sus unidades, de una vez, y sin
+// que antes se haya devuelto nada de ella) también se puede devolver en dinero:
+// "la devolución total da un cupón nuevo, o dinero" (Andrés, 2026-12-18). Así
+// nadie puede elegir dinero devolviendo la venta por partes.
 // ---------------------------------------------------------------------------
 export const MENSAJE_SIN_REEMBOLSO_CON_CUPON =
-  "Esta venta se pagó con un cupón, así que lo que se devuelve no se reembolsa en dinero: se entrega como un cupón nuevo por el valor de lo devuelto, o como un cambio de producto.";
+  "Esta venta se pagó con un cupón, así que solo se puede devolver en dinero si se devuelve la venta completa. Lo que se devuelve ahora se entrega como un cupón nuevo por el valor de lo devuelto, o como un cambio de producto.";
+
+// ¿Lo que se devuelve es TODA la venta? Sí, solo si (1) no hay ninguna otra
+// devolución o garantía pendiente o aceptada de esa venta, (2) todas las líneas de
+// la venta se pueden atribuir a un producto, y (3) de cada producto se devuelven
+// exactamente las unidades que se vendieron. Ante cualquier duda dice que NO: es el
+// lado seguro (no se ofrece dinero).
+export function esDevolucionTotal(
+  lineasVenta: LineaVendida[],
+  devueltos: LineaVendida[],
+  hayOtrasActivas: boolean,
+): boolean {
+  if (hayOtrasActivas) return false;
+  if (lineasVenta.length === 0 || devueltos.length === 0) return false;
+  const sinAtribuir = (fila: LineaVendida) => !claveDeProducto(fila.item_id, fila.nombre_libre);
+  if (lineasVenta.some(sinAtribuir) || devueltos.some(sinAtribuir)) return false;
+
+  const vendido = sumarPorProducto(lineasVenta);
+  const devuelto = sumarPorProducto(devueltos);
+  if (devuelto.size !== vendido.size) return false;
+  for (const [clave, cantidad] of vendido) {
+    if (devuelto.get(clave) !== cantidad) return false;
+  }
+  return true;
+}
 
 export type MarcaDevolucion = {
   texto: string;

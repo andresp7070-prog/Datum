@@ -6,7 +6,8 @@
 //    de $10.000;
 //  - si la venta se pagó con un cupón (ventas.cupon_monto > 0), NO se reembolsa en
 //    dinero: lo que se devuelve se entrega como un cupón nuevo por ese mismo valor, o
-//    como un cambio de producto (pedido de Andrés, 2026-12-18).
+//    como un cambio de producto — salvo que se devuelva la venta COMPLETA, que también
+//    se puede devolver en dinero (pedido de Andrés, 2026-12-18).
 //
 // Esto NO es una acción de servidor (no lleva "use server"): solo la llaman otras
 // acciones del servidor, con la sesión normal de la persona.
@@ -14,9 +15,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   MENSAJE_SIN_REEMBOLSO_CON_CUPON,
+  esDevolucionTotal,
   mensajeMontoSobreElTope,
   topeDeMonto,
   valorDeLoDevuelto,
+  type LineaVendida,
 } from "@/lib/devoluciones";
 
 // Cuánto cubrió un cupón en la venta (ventas.cupon_monto); 0 si no usó ninguno.
@@ -31,6 +34,35 @@ export async function leerCuponMontoDeLaVenta(
     .maybeSingle();
   if (error) return { error: error.message, cuponMonto: 0 };
   return { error: null, cuponMonto: Number(data?.cupon_monto ?? 0) };
+}
+
+// ¿Lo que se devuelve ahora es TODA la venta? (ver esDevolucionTotal en
+// src/lib/devoluciones.ts). Lee lo que hace falta: las líneas de la venta (si quien
+// llama ya las leyó, las pasa y no se piden de nuevo) y si la venta tiene OTRA
+// devolución o garantía pendiente o aceptada — una rechazada no cuenta —,
+// descontando la devolución que se está aceptando, si ya existe. Si no se puede
+// leer algo, devuelve el error: quien llama no debe dejar pasar el dinero (falla
+// cerrado).
+export async function devolucionCubreTodaLaVenta(
+  supabase: SupabaseClient,
+  ventaId: string,
+  devueltos: LineaVendida[],
+  opciones: { excluirDevolucionId?: string; lineasVenta?: LineaVendida[] } = {},
+): Promise<{ error: string | null; esTotal: boolean }> {
+  const [rLineas, rOtras] = await Promise.all([
+    opciones.lineasVenta
+      ? Promise.resolve({ data: opciones.lineasVenta, error: null })
+      : supabase.from("ventas_items").select("item_id, nombre_libre, cantidad").eq("venta_id", ventaId),
+    supabase.from("devoluciones").select("id").eq("venta_id", ventaId).in("estado", ["pendiente", "aceptada"]),
+  ]);
+  const errorLectura = rLineas.error?.message ?? rOtras.error?.message;
+  if (errorLectura) return { error: errorLectura, esTotal: false };
+
+  const lineasVenta = (rLineas.data ?? []) as LineaVendida[];
+  const hayOtrasActivas = ((rOtras.data ?? []) as { id: string }[]).some(
+    (devolucion) => devolucion.id !== opciones.excluirDevolucionId,
+  );
+  return { error: null, esTotal: esDevolucionTotal(lineasVenta, devueltos, hayOtrasActivas) };
 }
 
 // Devuelve el mensaje de error, o null si el monto está bien o si no hay base para
@@ -73,8 +105,16 @@ export async function revisarTopeDeMonto(
   if (errorLectura) return noSePudo(errorLectura);
 
   // Sin saber si la venta se pagó con un cupón no se puede dejar pasar un reembolso:
-  // el error de lectura de arriba ya frena todo (falla cerrado).
-  if (resolucion === "reembolso" && rCupon.cuponMonto > 0) return MENSAJE_SIN_REEMBOLSO_CON_CUPON;
+  // el error de lectura de arriba ya frena todo (falla cerrado). Con cupón, el dinero
+  // solo se permite si esta devolución es la venta COMPLETA.
+  if (resolucion === "reembolso" && rCupon.cuponMonto > 0) {
+    const total = await devolucionCubreTodaLaVenta(supabase, devolucion.venta_id, rDevueltos.data ?? [], {
+      excluirDevolucionId: devolucionId,
+      lineasVenta: rLineas.data ?? [],
+    });
+    if (total.error) return noSePudo(total.error);
+    if (!total.esTotal) return MENSAJE_SIN_REEMBOLSO_CON_CUPON;
+  }
 
   if (resolucion === "reembolso" && !(Number(monto) > 0)) {
     return "El monto del reembolso debe ser mayor a cero.";

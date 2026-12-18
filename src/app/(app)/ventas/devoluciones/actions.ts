@@ -22,7 +22,11 @@ import {
   emitirNotaCreditoDeDevolucion,
   type NotaCreditoEmitida,
 } from "@/lib/nota-credito-devolucion";
-import { leerCuponMontoDeLaVenta, revisarTopeDeMonto } from "@/lib/tope-devolucion";
+import {
+  devolucionCubreTodaLaVenta,
+  leerCuponMontoDeLaVenta,
+  revisarTopeDeMonto,
+} from "@/lib/tope-devolucion";
 
 export type ItemVentaEncontrado = {
   ventaItemId: string;
@@ -45,9 +49,10 @@ export type DevolucionPrevia = {
   fecha: string;
 };
 
-// El cupón con el que se pagó (en parte) una venta. Una venta así no se reembolsa en
-// dinero: lo que se devuelve se entrega como un cupón nuevo por el valor completo de
-// lo devuelto, o como un cambio de producto; el cupón de la venta no se toca.
+// El cupón con el que se pagó (en parte) una venta. Una venta así solo se reembolsa en
+// dinero si se devuelve completa: lo que se devuelve por partes se entrega como un
+// cupón nuevo por el valor completo de lo devuelto, o como un cambio de producto; el
+// cupón de la venta no se toca.
 export type CuponDeLaVenta = {
   // Cuánto cubrió el cupón en esa venta (ventas.cupon_monto).
   monto: number;
@@ -318,10 +323,10 @@ type NotaCreditoDeDevolucion = { numero: string; linkPublico: string; linkQr: st
 // Revisa, ANTES de registrar nada, que la respuesta elegida se pueda cumplir: el
 // cupón necesita un cliente del CRM, el cambio necesita stock del producto de
 // reemplazo, un reembolso o un cupón no pueden pasar del valor de lo que se devuelve,
-// y si la venta se pagó con un cupón NO se reembolsa en dinero (lo que se devuelve se
-// entrega como un cupón nuevo o como un cambio de producto — pedido de Andrés,
-// 2026-12-18). Es solo para no registrar algo que se sabe que va a fallar — la
-// función de la base de datos vuelve a revisar sus propias reglas.
+// y si la venta se pagó con un cupón solo se reembolsa en dinero si se devuelve la
+// venta COMPLETA (por partes se entrega como un cupón nuevo o como un cambio de
+// producto — pedido de Andrés, 2026-12-18). Es solo para no registrar algo que se sabe
+// que va a fallar — la función de la base de datos vuelve a revisar sus propias reglas.
 async function revisarRespuesta(
   supabase: SupabaseClient,
   empresaId: string,
@@ -371,15 +376,30 @@ async function revisarRespuesta(
       : "El monto del reembolso debe ser mayor a cero.";
   }
 
-  // Una venta pagada con un cupón no se reembolsa en dinero. Sin saber si la venta
-  // usó un cupón no se puede dejar pasar un reembolso: se falla cerrado, no se
+  // Una venta pagada con un cupón solo se reembolsa en dinero si se devuelve completa
+  // (todas sus unidades, de una vez). Sin saber si la venta usó un cupón, o si esto es
+  // la venta completa, no se puede dejar pasar un reembolso: se falla cerrado, no se
   // registra nada.
   if (!esCupon) {
     const { error: errorCupon, cuponMonto } = await leerCuponMontoDeLaVenta(supabase, input.ventaId);
     if (errorCupon) {
       return `No se pudo revisar si la venta se pagó con un cupón (${errorCupon}), así que no se registró nada. Intenta de nuevo.`;
     }
-    if (cuponMonto > 0) return MENSAJE_SIN_REEMBOLSO_CON_CUPON;
+    if (cuponMonto > 0) {
+      const total = await devolucionCubreTodaLaVenta(
+        supabase,
+        input.ventaId,
+        input.items.map((item) => ({
+          item_id: item.itemId,
+          nombre_libre: item.nombreLibre,
+          cantidad: item.cantidad,
+        })),
+      );
+      if (total.error) {
+        return `No se pudo revisar si se devuelve la venta completa (${total.error}), así que no se registró nada. Intenta de nuevo.`;
+      }
+      if (!total.esTotal) return MENSAJE_SIN_REEMBOLSO_CON_CUPON;
+    }
   }
 
   const { data: lineas, error: errorLineas } = await supabase

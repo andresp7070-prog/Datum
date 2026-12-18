@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
 import { factorDeCobro, totalDeProductos } from "@/lib/cupones";
+import { esDevolucionTotal } from "@/lib/devoluciones";
 import { VentasTabs } from "../ventas-tabs";
 import { ResolverDevolucionForm } from "./resolver-devolucion-form";
 
@@ -241,9 +242,21 @@ export default async function DevolucionesPage() {
                 ? conPrecio.reduce((suma, producto) => suma + producto.cantidad * producto.precio, 0)
                 : null;
 
-            // Si la venta se pagó con un cupón: no se reembolsa en dinero, y la nota crédito
-            // (si hay factura) acredita lo que se facturó, que es lo que el cliente pagó.
+            // Si la venta se pagó con un cupón: solo se reembolsa en dinero si esta
+            // devolución es la venta completa (todas sus unidades y ninguna otra devolución
+            // de esa venta pendiente o aceptada), y la nota crédito (si hay factura)
+            // acredita lo que se facturó, que es lo que el cliente pagó.
             const cuponEnVenta = cuponPorVenta.get(devolucion.venta_id) ?? 0;
+            const devolucionTotal = esDevolucionTotal(
+              lineasVenta,
+              devolucion.devoluciones_items,
+              devoluciones.some(
+                (otra) =>
+                  otra.venta_id === devolucion.venta_id &&
+                  otra.id !== devolucion.id &&
+                  otra.estado !== "rechazada",
+              ),
+            );
             const valorNotaCredito =
               valorDevuelto !== null && cuponEnVenta > 0
                 ? valorDevuelto * factorDeCobro(totalDeProductos(lineasVenta), cuponEnVenta)
@@ -375,6 +388,7 @@ export default async function DevolucionesPage() {
                       catalogo={catalogo ?? []}
                       valorDevuelto={valorDevuelto}
                       ventaConCupon={cuponEnVenta > 0}
+                      devolucionTotal={devolucionTotal}
                       valorNotaCredito={valorNotaCredito}
                       facturaNumero={facturaElectronica?.numero_factus ?? null}
                     />

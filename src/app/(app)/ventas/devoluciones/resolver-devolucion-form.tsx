@@ -59,6 +59,7 @@ export function ResolverDevolucionForm({
   catalogo,
   valorDevuelto,
   ventaConCupon,
+  devolucionTotal,
   valorNotaCredito,
   facturaNumero,
 }: {
@@ -66,10 +67,13 @@ export function ResolverDevolucionForm({
   tieneCliente: boolean;
   catalogo: ItemCatalogo[];
   valorDevuelto: number | null;
-  // La venta se pagó con un cupón: no se reembolsa en dinero, lo que se devuelve se
-  // entrega como un cupón nuevo por su valor completo o como un cambio (pedido de
-  // Andrés, 2026-12-18).
+  // La venta se pagó con un cupón: lo que se devuelve se entrega como un cupón nuevo
+  // por su valor completo o como un cambio, y solo se reembolsa en dinero si esta
+  // devolución es la venta COMPLETA (pedido de Andrés, 2026-12-18).
   ventaConCupon: boolean;
+  // Esta devolución cubre toda la venta (todas sus unidades, y no hay otra devolución
+  // de esa venta pendiente o aceptada).
+  devolucionTotal: boolean;
   // Lo que acreditará la nota crédito si la venta tiene factura electrónica: el valor
   // de lo devuelto, o su parte facturada si la venta se pagó con un cupón.
   valorNotaCredito: number | null;
@@ -161,6 +165,8 @@ export function ResolverDevolucionForm({
 
   // Con factura electrónica, aceptar con reembolso o cupón emite la nota crédito.
   const emiteNota = Boolean(facturaNumero) && resolucion !== "cambio";
+  // Con un cupón en la venta, el dinero solo se ofrece si se devuelve la venta completa.
+  const reembolsoBloqueado = ventaConCupon && !devolucionTotal;
 
   if (!decision) {
     return (
@@ -190,11 +196,13 @@ export function ResolverDevolucionForm({
       ) : (
         <>
           <div className="flex flex-wrap gap-3 text-sm">
-            <label className={ventaConCupon ? "flex items-center gap-1.5 text-gray-400" : "flex items-center gap-1.5"}>
+            <label
+              className={reembolsoBloqueado ? "flex items-center gap-1.5 text-gray-400" : "flex items-center gap-1.5"}
+            >
               <input
                 type="radio"
                 checked={resolucion === "reembolso"}
-                disabled={ventaConCupon}
+                disabled={reembolsoBloqueado}
                 onChange={() => setResolucion("reembolso")}
               />
               Reembolso
@@ -217,10 +225,17 @@ export function ResolverDevolucionForm({
             </label>
           </div>
 
-          {ventaConCupon && (
+          {reembolsoBloqueado && (
             <p className="text-xs text-gray-600">
-              Esta venta se pagó con un cupón, así que no se reembolsa en dinero: lo que se devuelve se
-              entrega como un cupón nuevo por su valor (o como un cambio de producto). El cupón con el
+              Esta venta se pagó con un cupón y esta devolución no es la venta completa, así que no se
+              reembolsa en dinero: lo que se devuelve se entrega como un cupón nuevo por su valor (o
+              como un cambio de producto). El cupón con el que se pagó no se toca.
+            </p>
+          )}
+          {ventaConCupon && devolucionTotal && (
+            <p className="text-xs text-gray-600">
+              Esta venta se pagó con un cupón y se devuelve completa: se puede devolver en dinero o
+              entregar como un cupón nuevo por su valor (o como un cambio de producto). El cupón con el
               que se pagó no se toca.
             </p>
           )}

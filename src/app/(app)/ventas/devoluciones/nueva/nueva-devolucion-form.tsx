@@ -7,6 +7,7 @@ import { EntradaMoneda } from "@/components/campo-moneda";
 import { ahoraFecha, formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
 import {
   MENSAJE_VENTA_ANULADA,
+  esDevolucionTotal,
   mensajeMontoSobreElTope,
   topeDeMonto,
   valorDeLoDevuelto,
@@ -87,12 +88,44 @@ function montoSugerido(valor: number | null): string {
   return valor !== null && valor > 0 ? String(topeDeMonto(valor)) : "";
 }
 
+// ¿Lo que está marcado es TODA la venta? Con la misma regla que revisa el servidor
+// (esDevolucionTotal): todas las unidades de todos los productos, y que antes no se
+// haya devuelto nada de esa venta (las rechazadas no cuentan).
+function devuelveTodaLaVenta(
+  venta: VentaEncontrada,
+  selecciones: Record<string, SeleccionItem>,
+): boolean {
+  const lineasVenta = venta.items.map((item) => ({
+    item_id: item.itemId,
+    nombre_libre: item.nombreLibre,
+    cantidad: item.cantidad,
+  }));
+  const devueltos = venta.items.flatMap((item) => {
+    const seleccion = selecciones[item.ventaItemId];
+    return seleccion?.seleccionado
+      ? [{ item_id: item.itemId, nombre_libre: item.nombreLibre, cantidad: seleccion.cantidad }]
+      : [];
+  });
+  const hayOtrasActivas = venta.devolucionesPrevias.some((devolucion) => devolucion.estado !== "rechazada");
+  return esDevolucionTotal(lineasVenta, devueltos, hayOtrasActivas);
+}
+
 // Una venta pagada con un cupón no se reembolsa en dinero (pedido de Andrés, 2026-12-18):
 // lo que se devuelve se entrega como un cupón nuevo por el valor completo, o como un
-// cambio de producto. Por eso el "Reembolso" queda apagado en esas ventas y la pantalla
-// arranca en "Cupón" (o en "Cambio" si la venta no tiene cliente del CRM).
-function respuestaPermitida(venta: VentaEncontrada, elegida: Respuesta): Respuesta {
-  if (!venta.cupon || elegida !== "reembolso") return elegida;
+// cambio de producto — salvo que se devuelva la venta COMPLETA, que también se puede
+// devolver en dinero. Por eso el "Reembolso" queda apagado en esas ventas mientras lo
+// marcado no sea toda la venta, y si estaba elegido pasa a "Cupón" (o a "Cambio" si la
+// venta no tiene cliente del CRM).
+function respuestaPermitida(venta: VentaEncontrada, elegida: Respuesta, esTotal: boolean): Respuesta {
+  if (!venta.cupon || elegida !== "reembolso" || esTotal) return elegida;
+  return venta.contactoId ? "cupon" : "cambio";
+}
+
+// Cómo arranca la respuesta: en una venta pagada con un cupón, con un cupón nuevo (o un
+// cambio si la venta no tiene cliente del CRM) — el dinero hay que elegirlo a propósito,
+// y solo se ofrece si se devuelve la venta completa. En cualquier otra venta, reembolso.
+function respuestaInicial(venta: VentaEncontrada | null): Respuesta {
+  if (!venta?.cupon) return "reembolso";
   return venta.contactoId ? "cupon" : "cambio";
 }
 
@@ -174,7 +207,7 @@ export function NuevaDevolucionForm({
 
   // Cómo se le responde al cliente. El monto sirve para el reembolso y para el
   // cupón; mientras nadie lo escriba a mano, sigue al valor de lo devuelto.
-  const [respuesta, setRespuesta] = useState<Respuesta>("reembolso");
+  const [respuesta, setRespuesta] = useState<Respuesta>(respuestaInicial(ventaInicial));
   const [montoManual, setMontoManual] = useState<string | null>(null);
   const [itemCambioId, setItemCambioId] = useState("");
   const [cantidadCambio, setCantidadCambio] = useState("1");
@@ -211,6 +244,7 @@ export function NuevaDevolucionForm({
         return;
       }
       setVenta(resultado.venta);
+      setRespuesta(respuestaInicial(resultado.venta));
     } finally {
       setBuscando(false);
     }
@@ -253,7 +287,7 @@ export function NuevaDevolucionForm({
     }
 
     // Lo mismo que revisa el servidor, para avisar sin esperar su respuesta.
-    const respuestaActiva = respuestaPermitida(venta, respuesta);
+    const respuestaActiva = respuestaPermitida(venta, respuesta, devuelveTodaLaVenta(venta, selecciones));
     let respuestaCliente: RespuestaAlCliente;
     if (respuestaActiva === "cambio") {
       const cantidad = Number(cantidadCambio) || 0;
@@ -460,7 +494,10 @@ export function NuevaDevolucionForm({
   const montoTexto = montoManual ?? montoSugerido(valorDevuelto);
   const hayProductosMarcados = venta.items.some((item) => selecciones[item.ventaItemId]?.seleccionado);
   const puedeCambiar = catalogo.length > 0;
-  const respuestaActiva = respuestaPermitida(venta, respuesta);
+  const esTotal = devuelveTodaLaVenta(venta, selecciones);
+  const respuestaActiva = respuestaPermitida(venta, respuesta, esTotal);
+  // Con un cupón en la venta, el dinero solo se ofrece si se devuelve la venta completa.
+  const reembolsoBloqueado = Boolean(venta.cupon) && !esTotal;
   // Con factura electrónica, reembolsar o dar un cupón emite la nota crédito.
   const emiteNota = Boolean(venta.facturaElectronica) && respuestaActiva !== "cambio";
 
@@ -479,9 +516,9 @@ export function NuevaDevolucionForm({
           <span className="font-medium">
             Esta venta se pagó con un cupón de {formatoMoneda(venta.cupon.monto)}.
           </span>{" "}
-          Por eso lo que se devuelve no se reembolsa en dinero: el cliente recibe un cupón nuevo por el
-          valor completo de lo que devuelve (o un cambio de producto). El cupón con el que pagó no se
-          toca.
+          Si se devuelve solo una parte, el cliente recibe un cupón nuevo por el valor completo de lo
+          que devuelve (o un cambio de producto). Si se devuelve la venta completa, también se puede
+          devolver en dinero. El cupón con el que pagó no se toca.
         </p>
       )}
       {venta.errorCupon && (
@@ -618,11 +655,13 @@ export function NuevaDevolucionForm({
         </p>
 
         <div className="flex flex-col gap-2 text-sm">
-          <label className={venta.cupon ? "flex items-center gap-2 text-gray-400" : "flex items-center gap-2"}>
+          <label
+            className={reembolsoBloqueado ? "flex items-center gap-2 text-gray-400" : "flex items-center gap-2"}
+          >
             <input
               type="radio"
               checked={respuestaActiva === "reembolso"}
-              disabled={Boolean(venta.cupon)}
+              disabled={reembolsoBloqueado}
               onChange={() => setRespuesta("reembolso")}
             />
             Devolver el dinero (reembolso)
@@ -647,9 +686,15 @@ export function NuevaDevolucionForm({
             Cupón para una compra futura
           </label>
         </div>
-        {venta.cupon && (
+        {reembolsoBloqueado && (
           <p className="mt-1 pl-6 text-xs text-gray-400">
-            El reembolso en dinero no está disponible porque la venta se pagó con un cupón.
+            El reembolso en dinero solo está disponible si se devuelve la venta completa (todos los
+            productos, todas las unidades), porque se pagó con un cupón.
+          </p>
+        )}
+        {venta.cupon && esTotal && (
+          <p className="mt-1 pl-6 text-xs text-gray-400">
+            Se devuelve la venta completa: se puede devolver en dinero o entregar como cupón nuevo.
           </p>
         )}
         {!venta.contactoId && (

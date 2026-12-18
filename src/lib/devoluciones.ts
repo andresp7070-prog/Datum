@@ -4,10 +4,16 @@
 // formulario de "Nueva devolución" (muestra lo que todavía se puede devolver)
 // y el Historial de Ventas (pone la marca de devolución en cada venta).
 //
+// Los precios y el reparto entre "pagado en dinero" y "cubierto por un cupón"
+// también viven acá (ver repartirLoDevuelto), para que el servidor y las
+// pantallas hagan siempre la misma cuenta.
+//
 // La regla: cada unidad de una venta se puede devolver (o reclamar por
 // garantía) UNA sola vez. Cuentan las devoluciones pendientes y las aceptadas
 // — una pendiente ya "reserva" esas unidades — y NO cuentan las rechazadas,
 // porque esa devolución nunca ocurrió y se puede volver a registrar.
+
+import { totalDeProductos } from "@/lib/cupones";
 
 export type EstadoDevolucion = "pendiente" | "aceptada" | "rechazada";
 export type TipoDevolucion = "devolucion" | "garantia";
@@ -270,6 +276,58 @@ export function valorDeLoDevuelto(
 // rellena el monto de entrada).
 export function topeDeMonto(valorDevuelto: number): number {
   return Math.round(valorDevuelto);
+}
+
+// ---------------------------------------------------------------------------
+// Devolver una venta pagada con cupón (pedido de Andrés, 2026-12-18): "solo se
+// devuelve el valor que el cliente pagó; el cupón, si sigue vigente, se puede
+// usar de nuevo".
+//
+// De lo que vale lo devuelto, una parte la pagó el cliente en dinero y otra la
+// cubrió el cupón de la venta:
+//   - lo pagado en dinero es el tope de un reembolso o de un cupón NUEVO;
+//   - la parte del cupón vuelve al cupón de la venta (la hace resolver_devolucion()
+//     en la base de datos, proporcional al valor de lo devuelto, si el cupón sigue
+//     vigente) — nunca se da en dinero.
+// Una venta sin cupón: todo es "pagado" y la parte del cupón es 0, como siempre.
+// ---------------------------------------------------------------------------
+export type RepartoDeLoDevuelto = {
+  // Lo que valen los productos devueltos, a los precios de la venta.
+  valor: number;
+  // Lo que de eso pagó el cliente en dinero.
+  pagado: number;
+  // Lo que de eso cubrió el cupón de la venta, en pesos enteros — redondeado igual
+  // que lo hace la base de datos.
+  cupon: number;
+};
+
+export function repartirLoDevuelto(
+  lineasVenta: LineaVentaConPrecio[],
+  devueltos: LineaVendida[],
+  cuponMonto: number | string | null | undefined,
+): RepartoDeLoDevuelto | null {
+  const valor = valorDeLoDevuelto(lineasVenta, devueltos);
+  if (valor === null) return null;
+
+  const cuponEnVenta = Number(cuponMonto ?? 0);
+  const total = totalDeProductos(lineasVenta);
+  if (!(cuponEnVenta > 0) || !(total > 0)) return { valor, pagado: valor, cupon: 0 };
+
+  const cupon = Math.min(Math.round((cuponEnVenta * Math.min(valor, total)) / total), Math.round(cuponEnVenta));
+  return { valor, pagado: valor - cupon, cupon };
+}
+
+// El mensaje cuando el monto de un reembolso (o de un cupón nuevo) pasa de lo que
+// el cliente pagó en dinero, en una venta que usó un cupón.
+export function mensajeMontoSobreLoPagado(tope: number): string {
+  return `El monto no puede ser mayor a lo que el cliente pagó en dinero por lo que devuelve (${tope.toLocaleString("es-CO", { style: "currency", currency: "COP" })}): el resto lo cubrió un cupón.`;
+}
+
+// ¿Esta devolución solo puede devolver el cupón? Pasa cuando el cliente no puso
+// dinero por lo que devuelve (todo lo cubrió el cupón): no hay nada que reembolsar,
+// pero el cupón sí vuelve. Se resuelve como un reembolso de $0.
+export function soloDevuelveElCupon(reparto: RepartoDeLoDevuelto | null): boolean {
+  return reparto !== null && reparto.cupon > 0 && topeDeMonto(reparto.pagado) <= 0;
 }
 
 export function mensajeMontoSobreElTope(tope: number): string {

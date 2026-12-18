@@ -38,6 +38,7 @@ import {
   formatearErroresFactus,
 } from "@/lib/factus";
 import { lineasDeNotaCredito } from "@/lib/devoluciones";
+import { factorDeCobro, totalDeProductos } from "@/lib/cupones";
 
 export type NotaCreditoEmitida = {
   numero: string;
@@ -171,7 +172,7 @@ export async function emitirNotaCreditoDeDevolucion(
     supabase.from("empresas").select("responsable_iva").eq("id", empresaId).single(),
     supabase
       .from("ventas")
-      .select("cliente_nombre, contacto_id")
+      .select("cliente_nombre, contacto_id, cupon_monto")
       .eq("id", devolucion.venta_id)
       .eq("empresa_id", empresaId)
       .single(),
@@ -244,10 +245,14 @@ export async function emitirNotaCreditoDeDevolucion(
     for (const item of catalogo ?? []) nombrePorItem.set(item.id, item.nombre);
   }
 
+  // La factura salió por lo que el cliente pagó (productos − cupón, si la venta usó
+  // uno), así que la nota acredita lo devuelto con esa misma fracción: nunca más de
+  // lo que se facturó. Sin cupón la fracción es 1 y nada cambia.
   const { items, monto } = construirItemsFactura(
     lineasNota,
     nombrePorItem,
     empresa.responsable_iva === true,
+    factorDeCobro(totalDeProductos(lineasVenta), venta.cupon_monto),
   );
 
   // 7. Las credenciales de Factus de esta empresa (solo con la llave de servicio).

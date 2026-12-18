@@ -3,7 +3,14 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ahoraFecha } from "@/lib/fecha";
-import { estadoCupon, saldoDelCupon, type CuponDisponible, type EstadoGuardadoDelCupon } from "@/lib/cupones";
+import {
+  estadoCupon,
+  factorDeCobro,
+  saldoDelCupon,
+  totalDeProductos,
+  type CuponDisponible,
+  type EstadoGuardadoDelCupon,
+} from "@/lib/cupones";
 import {
   crearYValidarFacturaFactus,
   enviarFacturaPorCorreo,
@@ -298,7 +305,7 @@ export async function facturarVentaElectronicamente(
       .single(),
     supabase
       .from("ventas")
-      .select("numero_venta, monto, cliente_nombre, contacto_id")
+      .select("numero_venta, monto, cliente_nombre, contacto_id, cupon_monto")
       .eq("id", ventaId)
       .eq("empresa_id", perfil.empresa_id)
       .single(),
@@ -327,6 +334,18 @@ export async function facturarVentaElectronicamente(
   }
   if (!itemsVenta || itemsVenta.length === 0) {
     return { ok: false, error: "La venta no tiene productos para facturar." };
+  }
+
+  // Se factura lo que el cliente pagó, no el valor completo de los productos (pedido
+  // de Andrés, 2026-12-18): si la venta usó un cupón, cada línea sale por la parte
+  // que de verdad se cobró. Una venta que el cupón cubrió por completo no cobró nada,
+  // así que no hay nada que facturar. Va ANTES de crear cualquier registro.
+  const factorDeCobroVenta = factorDeCobro(totalDeProductos(itemsVenta), venta.cupon_monto);
+  if (factorDeCobroVenta <= 0) {
+    return {
+      ok: false,
+      error: "Esta venta se pagó por completo con un cupón: no se cobró nada, así que no hay nada que facturar.",
+    };
   }
 
   // Los nombres de los productos del catálogo no viven en ventas_items
@@ -392,6 +411,7 @@ export async function facturarVentaElectronicamente(
     itemsVenta,
     nombrePorItem,
     responsableIva,
+    factorDeCobroVenta,
   );
 
   // Valores genéricos del catálogo de la DIAN, confirmados contra el

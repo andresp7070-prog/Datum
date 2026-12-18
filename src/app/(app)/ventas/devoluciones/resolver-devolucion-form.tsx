@@ -51,21 +51,31 @@ export function ResolverDevolucionForm({
   devolucionId,
   tieneCliente,
   catalogo,
-  valorDevuelto,
+  valorPagado,
+  parteCupon,
   facturaNumero,
 }: {
   devolucionId: string;
   tieneCliente: boolean;
   catalogo: ItemCatalogo[];
-  valorDevuelto: number | null;
+  // Lo que el cliente pagó en dinero por lo devuelto: lo máximo que se puede
+  // reembolsar o dar en un cupón nuevo. Es todo el valor de lo devuelto, salvo en una
+  // venta pagada en parte con un cupón (esa parte vuelve al cupón, no en dinero).
+  valorPagado: number | null;
+  // Lo que cubrió el cupón de la venta en lo devuelto (0 si la venta no usó cupón).
+  parteCupon: number;
   // Número de la factura electrónica validada de la venta, si la tiene.
   facturaNumero: string | null;
 }) {
   const router = useRouter();
 
-  // Se escribe de entrada el valor de lo devuelto como monto del reembolso o
-  // del cupón — quien resuelve lo puede cambiar.
-  const montoSugerido = valorDevuelto !== null ? String(Math.round(valorDevuelto)) : "";
+  // Se escribe de entrada lo que el cliente pagó en dinero como monto del reembolso
+  // o del cupón — quien resuelve lo puede bajar, nunca subir.
+  const tope = valorPagado !== null ? Math.round(valorPagado) : null;
+  const montoSugerido = tope !== null && tope > 0 ? String(tope) : "";
+  // El cliente no puso dinero por lo que devuelve (todo lo cubrió el cupón): solo
+  // vuelve el cupón, y se resuelve como un reembolso de $0.
+  const soloCupon = tope === 0 && parteCupon > 0;
 
   const [decision, setDecision] = useState<"aceptada" | "rechazada" | null>(null);
   const [resolucion, setResolucion] = useState<"reembolso" | "cambio" | "cupon">("reembolso");
@@ -84,7 +94,7 @@ export function ResolverDevolucionForm({
     setError(null);
 
     if (decision === "aceptada") {
-      if (resolucion === "reembolso") {
+      if (resolucion === "reembolso" && !soloCupon) {
         const monto = Number(montoReembolso) || 0;
         if (!montoReembolso.trim() || monto <= 0) {
           setError("El monto del reembolso debe ser mayor a cero.");
@@ -122,7 +132,11 @@ export function ResolverDevolucionForm({
         estado: decision,
         resolucion: decision === "aceptada" ? resolucion : undefined,
         montoReembolso:
-          decision === "aceptada" && resolucion === "reembolso" ? Number(montoReembolso) : undefined,
+          decision === "aceptada" && resolucion === "reembolso"
+            ? soloCupon
+              ? 0
+              : Number(montoReembolso)
+            : undefined,
         itemCambioId: decision === "aceptada" && resolucion === "cambio" ? itemCambioId : undefined,
         cantidadCambio:
           decision === "aceptada" && resolucion === "cambio" ? Number(cantidadCambio) : undefined,
@@ -189,20 +203,32 @@ export function ResolverDevolucionForm({
               />
               Cambio de producto
             </label>
-            <label className="flex items-center gap-1.5">
+            <label className={`flex items-center gap-1.5 ${soloCupon ? "text-gray-400" : ""}`}>
               <input
                 type="radio"
                 checked={resolucion === "cupon"}
+                // Si el cliente no puso dinero por lo que devuelve, no hay nada que
+                // convertir en un cupón nuevo (el de la venta vuelve solo).
+                disabled={soloCupon}
                 onChange={() => setResolucion("cupon")}
               />
               Cupón para compra futura
             </label>
           </div>
 
-          {valorDevuelto !== null && resolucion !== "cambio" && (
+          {valorPagado !== null && resolucion !== "cambio" && !soloCupon && (
             <p className="text-xs text-gray-500">
-              Valor de lo devuelto: {formatoMoneda(valorDevuelto)}. Ya está escrito como monto: puedes
-              bajarlo, pero no subirlo.
+              {parteCupon > 0 ? "Lo que el cliente pagó en dinero por lo devuelto" : "Valor de lo devuelto"}:{" "}
+              {formatoMoneda(valorPagado)}. Ya está escrito como monto: puedes bajarlo, pero no subirlo.
+              {parteCupon > 0 &&
+                ` Los ${formatoMoneda(parteCupon)} que cubrió el cupón de la venta no se dan en dinero: vuelven al cupón si sigue vigente.`}
+            </p>
+          )}
+          {soloCupon && resolucion !== "cambio" && (
+            <p className="text-xs text-gray-600">
+              El cliente pagó esto por completo con el cupón, así que no hay dinero que reembolsar ni que
+              convertir en un cupón nuevo. Al aceptar, el cupón de la venta vuelve a estar disponible si
+              todavía está vigente.
             </p>
           )}
 
@@ -210,11 +236,12 @@ export function ResolverDevolucionForm({
             <AvisoNotaCredito
               facturaNumero={facturaNumero}
               resolucion={resolucion}
-              valorDevuelto={valorDevuelto}
+              // La factura salió por lo que el cliente pagó, así que la nota acredita eso.
+              valorDevuelto={valorPagado}
             />
           )}
 
-          {resolucion === "reembolso" && (
+          {resolucion === "reembolso" && !soloCupon && (
             <div className="max-w-40">
               <label className="mb-1 block text-xs font-medium text-gray-700">Monto</label>
               <EntradaMoneda

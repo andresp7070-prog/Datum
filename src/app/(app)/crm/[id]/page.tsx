@@ -10,7 +10,7 @@ import { SeguimientoCalendar } from "./seguimiento";
 import { EliminarContacto } from "./eliminar-contacto";
 import { DetallesLead } from "./detalles-lead";
 import { CuponesCliente, type CuponDeCliente } from "./cupones-cliente";
-import { agruparUsosPorCupon, type UsoDeCupon } from "@/lib/cupones";
+import { agruparUsosPorCupon, restituidoPorVenta, type UsoDeCupon } from "@/lib/cupones";
 
 const etiquetaTipoInteraccion: Record<string, string> = {
   llamada: "Llamada",
@@ -100,6 +100,7 @@ export default async function FichaClientePage({
     { data: eventos },
     { data: cuponesDelCliente, error: errorCuponesDelCliente },
     { data: usosDeCupon, error: errorUsosDeCupon },
+    { data: restituidoDelCupon, error: errorRestituidoDelCupon },
   ] = await Promise.all([
     crmModo === "leads" && perfil?.empresa_id
       ? supabase.from("crm_responsables").select("id, nombre").eq("empresa_id", perfil.empresa_id).order("nombre")
@@ -161,9 +162,24 @@ export default async function FichaClientePage({
           .not("cupon_id", "is", null)
           .order("fecha", { ascending: false })
       : Promise.resolve({ data: null, error: null }),
+    // Cuánto del cupón de una venta volvió al cliente porque la venta se devolvió.
+    // También aparte y no fatal: si falla, solo se pierde ese dato.
+    crmModo !== "leads"
+      ? supabase
+          .from("devoluciones")
+          .select("venta_id, cupon_restituido")
+          .eq("contacto_id", id)
+          .gt("cupon_restituido", 0)
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
-  const usosDelCupon = (usosDeCupon ?? []) as unknown as UsoDeCupon[];
+  const restituidoPorLaVenta = restituidoPorVenta(
+    (restituidoDelCupon ?? []) as { venta_id: string; cupon_restituido: number | string }[],
+  );
+  const usosDelCupon = ((usosDeCupon ?? []) as unknown as UsoDeCupon[]).map((uso) => ({
+    ...uso,
+    restituido: restituidoPorLaVenta.get(uso.id) ?? 0,
+  }));
   // Cuánto cubrió un cupón en cada compra del historial (ventas anuladas no cuentan).
   const cuponPorCompra = new Map<string, number>();
   for (const lista of agruparUsosPorCupon(usosDelCupon).values()) {
@@ -344,7 +360,7 @@ export default async function FichaClientePage({
           error={errorCuponesDelCliente?.message ?? null}
           hoy={ahoraFecha()}
           usos={usosDelCupon}
-          errorUsos={errorUsosDeCupon?.message ?? null}
+          errorUsos={errorUsosDeCupon?.message ?? errorRestituidoDelCupon?.message ?? null}
         />
       )}
 

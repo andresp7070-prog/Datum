@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
+import { repartirLoDevuelto } from "@/lib/devoluciones";
 import { VentasTabs } from "../ventas-tabs";
 import { ResolverDevolucionForm } from "./resolver-devolucion-form";
 
@@ -23,6 +24,7 @@ type LineaVenta = {
 
 type Devolucion = {
   id: string;
+  venta_id: string;
   tipo: "devolucion" | "garantia";
   motivo: string | null;
   fecha: string;
@@ -118,14 +120,16 @@ export default async function DevolucionesPage() {
   }
 
   // Ninguna depende de la otra — todas solo necesitan empresa_id. Las notas
-  // crédito van en su propia consulta (y no dentro de la de devoluciones) a
-  // propósito: si esa falla, la lista de devoluciones sigue cargando y solo se
-  // pierden los enlaces a las notas (y se avisa).
-  const [{ data, error: errorDevoluciones }, { data: catalogo }, notas] = await Promise.all([
+  // crédito, y lo del cupón (qué ventas se pagaron con uno y cuánto volvió a cada
+  // cupón), van en sus propias consultas (y no dentro de la de devoluciones) a
+  // propósito: si una falla, la lista de devoluciones sigue cargando y solo se
+  // pierde ese dato (y se avisa).
+  const [{ data, error: errorDevoluciones }, { data: catalogo }, notas, ventasConCupon, restituciones] =
+    await Promise.all([
     supabase
       .from("devoluciones")
       .select(
-        "id, tipo, motivo, fecha, estado, resolucion, monto_reembolso, contacto_id, ventas ( numero_venta, cliente_nombre, monto, ventas_items ( item_id, nombre_libre, cantidad, precio_unitario ), facturas_electronicas ( numero_factus, estado, created_at ) ), devoluciones_items ( id, item_id, cantidad, estado_producto, nombre_libre, inventario_items ( nombre ) ), cupones ( monto, fecha_vencimiento )",
+        "id, tipo, motivo, fecha, estado, resolucion, monto_reembolso, contacto_id, ventas ( numero_venta, cliente_nombre, monto, ventas_items ( item_id, nombre_libre, cantidad, precio_unitario ), facturas_electronicas ( numero_factus, estado, created_at ) ), devoluciones_items ( id, item_id, cantidad, estado_producto, nombre_libre, inventario_items ( nombre ) ), cupones ( monto, fecha_vencimiento ), venta_id",
       )
       .eq("empresa_id", perfil.empresa_id)
       .order("fecha", { ascending: false }),
@@ -140,6 +144,18 @@ export default async function DevolucionesPage() {
       .select("devolucion_id, numero_factus, link_publico, link_qr, created_at")
       .eq("estado", "validada")
       .order("created_at", { ascending: false }),
+    // Las ventas que se pagaron en parte con un cupón, y cuánto cubrió el cupón.
+    supabase
+      .from("ventas")
+      .select("id, cupon_monto")
+      .eq("empresa_id", perfil.empresa_id)
+      .gt("cupon_monto", 0),
+    // Cuánto del cupón de la venta volvió al cliente con cada devolución.
+    supabase
+      .from("devoluciones")
+      .select("id, cupon_restituido")
+      .eq("empresa_id", perfil.empresa_id)
+      .gt("cupon_restituido", 0),
   ]);
 
   if (errorDevoluciones) {
@@ -162,6 +178,23 @@ export default async function DevolucionesPage() {
   for (const nota of (notas.data ?? []) as NotaCreditoDevolucion[]) {
     if (!notaPorDevolucion.has(nota.devolucion_id)) notaPorDevolucion.set(nota.devolucion_id, nota);
   }
+
+  // Cuánto cubrió un cupón en cada venta que se pagó con uno, y cuánto de ese cupón
+  // volvió al cliente con cada devolución. Si alguna de las dos consultas falló, la
+  // lista sigue completa y solo se avisa.
+  const cuponPorVenta = new Map<string, number>(
+    ((ventasConCupon.data ?? []) as { id: string; cupon_monto: number | string }[]).map((venta) => [
+      venta.id,
+      Number(venta.cupon_monto),
+    ]),
+  );
+  const restituidoPorDevolucion = new Map<string, number>(
+    ((restituciones.data ?? []) as { id: string; cupon_restituido: number | string }[]).map((fila) => [
+      fila.id,
+      Number(fila.cupon_restituido),
+    ]),
+  );
+  const errorCupones = ventasConCupon.error?.message ?? restituciones.error?.message ?? null;
 
   function formatoMoneda(valor: number) {
     return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
@@ -194,6 +227,12 @@ export default async function DevolucionesPage() {
           devoluciones está completa, pero no se ven los enlaces a las notas.
         </p>
       )}
+      {errorCupones && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
+          No se pudo revisar qué ventas se pagaron con un cupón ({errorCupones}). La lista de
+          devoluciones está completa, pero no se ve lo que pasó con esos cupones.
+        </p>
+      )}
 
       {devoluciones.length === 0 ? (
         <p className="text-gray-400">Todavía no hay devoluciones registradas.</p>
@@ -214,6 +253,23 @@ export default async function DevolucionesPage() {
               productos.length > 0 && conPrecio.length === productos.length
                 ? conPrecio.reduce((suma, producto) => suma + producto.cantidad * producto.precio, 0)
                 : null;
+
+            // Si la venta se pagó en parte con un cupón: de lo devuelto, cuánto pagó el
+            // cliente en dinero y cuánto cubrió el cupón (la misma cuenta del formulario).
+            const cuponEnVenta = cuponPorVenta.get(devolucion.venta_id) ?? 0;
+            const reparto =
+              cuponEnVenta > 0
+                ? repartirLoDevuelto(
+                    lineasVenta.map((linea, indice) => ({ id: String(indice), ...linea })),
+                    devolucion.devoluciones_items.map((item) => ({
+                      item_id: item.item_id,
+                      nombre_libre: item.nombre_libre,
+                      cantidad: item.cantidad,
+                    })),
+                    cuponEnVenta,
+                  )
+                : null;
+            const cuponRestituido = restituidoPorDevolucion.get(devolucion.id) ?? 0;
 
             // La factura electrónica de la venta (la validada más reciente) y la
             // nota crédito que Datum emitió por esta devolución, si ya la emitió.
@@ -251,6 +307,13 @@ export default async function DevolucionesPage() {
                         Valor de lo devuelto: {formatoMoneda(valorDevuelto)}
                       </p>
                     )}
+                    {reparto !== null && reparto.cupon > 0 && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        La venta se pagó en parte con un cupón: de eso, el cliente pagó{" "}
+                        {formatoMoneda(reparto.pagado)} en dinero y {formatoMoneda(reparto.cupon)} los cubrió
+                        el cupón.
+                      </p>
+                    )}
                     {devolucion.motivo && (
                       <p className="mt-1 text-xs text-gray-500">Motivo: {devolucion.motivo}</p>
                     )}
@@ -261,9 +324,28 @@ export default async function DevolucionesPage() {
                         {devolucion.resolucion === "cupon" && "cupón"}
                         {devolucion.resolucion === "reembolso" &&
                           devolucion.monto_reembolso !== null &&
-                          ` de ${formatoMoneda(Number(devolucion.monto_reembolso))}`}
+                          (Number(devolucion.monto_reembolso) === 0
+                            ? " (solo se devolvió el cupón: el cliente no había puesto dinero por esto)"
+                            : ` de ${formatoMoneda(Number(devolucion.monto_reembolso))}`)}
                       </p>
                     )}
+                    {devolucion.estado === "aceptada" && cuponRestituido > 0 && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        Del cupón con el que se pagó la venta volvieron {formatoMoneda(cuponRestituido)} al
+                        cliente: ya puede usarlos otra vez.
+                      </p>
+                    )}
+                    {devolucion.estado === "aceptada" &&
+                      cuponRestituido === 0 &&
+                      reparto !== null &&
+                      reparto.cupon > 0 &&
+                      devolucion.resolucion !== "cambio" &&
+                      !errorCupones && (
+                        <p className="mt-1 text-xs text-gray-400">
+                          La parte pagada con cupón ({formatoMoneda(reparto.cupon)}) no volvió: el cupón ya no
+                          estaba vigente cuando se aceptó.
+                        </p>
+                      )}
                     {devolucion.resolucion === "cupon" && devolucion.cupones[0] && (
                       <p className="mt-1 text-xs text-gray-500">
                         Cupón de {formatoMoneda(Number(devolucion.cupones[0].monto))}
@@ -339,7 +421,8 @@ export default async function DevolucionesPage() {
                       devolucionId={devolucion.id}
                       tieneCliente={devolucion.contacto_id !== null}
                       catalogo={catalogo ?? []}
-                      valorDevuelto={valorDevuelto}
+                      valorPagado={reparto !== null ? reparto.pagado : valorDevuelto}
+                      parteCupon={reparto?.cupon ?? 0}
                       facturaNumero={facturaElectronica?.numero_factus ?? null}
                     />
                   </>

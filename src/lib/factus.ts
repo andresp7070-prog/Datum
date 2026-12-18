@@ -294,6 +294,17 @@ export async function crearYValidarFacturaFactus(
 // declarado en "taxes", así que hay que restarlo antes de mandarlo. Si no
 // es responsable de IVA, el precio se manda tal cual (nunca tuvo IVA que
 // restar) y el ítem va marcado como excluido.
+//
+// "factorDeCobro" (2026-12-18, pedido de Andrés: "debería facturar solo lo que
+// el cliente pagó, estaríamos inflando valores"): en una venta pagada en parte
+// con un cupón, ventas_items guarda los productos a su precio completo pero el
+// cliente pagó menos (productos − cupón). La factura, su nota crédito y la nota
+// crédito de una devolución salen por lo que pagó, así que el precio de cada
+// línea se multiplica por esa fracción (ver factorDeCobro() en src/lib/cupones.ts)
+// ANTES de quitarle el IVA — la misma fracción en todos los documentos, para que
+// la factura y sus notas siempre cuadren. Sin cupón vale 1 y nada cambia. Se
+// ajusta el precio de cada línea (y no un descuento aparte) porque así no hace
+// falta ningún campo nuevo del lado de Factus.
 const IVA_FACTURA = 0.19;
 
 export function construirItemsFactura(
@@ -306,12 +317,17 @@ export function construirItemsFactura(
   }[],
   nombrePorItem: Map<string, string>,
   responsableIva: boolean,
+  factorDeCobro = 1,
 ): { items: ItemFactura[]; monto: number } {
   const items = itemsVenta.map((item) => {
-    const precioConIva = Number(item.precio_unitario);
+    const precioConIva = Number(item.precio_unitario) * factorDeCobro;
     const price = responsableIva
       ? Math.round((precioConIva / (1 + IVA_FACTURA)) * 100) / 100
-      : precioConIva;
+      : // Sin IVA que restar el precio va tal cual — salvo que la fracción de cobro
+        // lo haya dejado con más de 2 decimales (Factus los trabaja a centavos).
+        factorDeCobro === 1
+        ? precioConIva
+        : Math.round(precioConIva * 100) / 100;
     return {
       codeReference: item.id,
       name: item.nombre_libre ?? nombrePorItem.get(item.item_id ?? "") ?? "Producto",

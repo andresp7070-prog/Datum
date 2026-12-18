@@ -244,7 +244,9 @@ export function NuevaVentaForm({
     id: string;
     venceEn: number;
     // Lo que cubrió el cupón y lo que el cliente pagó, si la venta usó uno.
-    cupon: { aplicado: number; pagado: number } | null;
+    // "sinFactura": se pidió factura electrónica pero el cupón cubrió toda la
+    // compra — no se cobró nada, así que no hay nada que facturar.
+    cupon: { aplicado: number; pagado: number; sinFactura: boolean } | null;
   } | null>(null);
   const [segundosRestantes, setSegundosRestantes] = useState(0);
   const [deshaciendo, setDeshaciendo] = useState(false);
@@ -473,14 +475,19 @@ export function NuevaVentaForm({
     !esApartado && contactoId && cuponElegidoId
       ? (cuponesCliente.find((cupon) => cupon.id === cuponElegidoId) ?? null)
       : null;
+  // Un cupón se usa COMPLETO o no se usa: si la compra vale menos que su saldo, no
+  // cabe. Si ya estaba elegido y la compra bajó (se quitó un producto), se avisa y no
+  // se deja guardar hasta que se agregue más o se elija "No usar cupón".
   const usoDelCupon = cuponElegido
     ? aplicacionDeCupon(cuponElegido.saldo, total)
-    : { aplicado: 0, aPagar: total, sobra: 0 };
-  const cuponCubreTodo = cuponElegido !== null && total > 0 && usoDelCupon.aPagar <= 0;
+    : { cabe: true, aplicado: 0, aPagar: total, faltan: 0 };
+  const cuponNoCabe = cuponElegido !== null && !usoDelCupon.cabe;
+  const cuponCubreTodo = cuponElegido !== null && usoDelCupon.cabe && total > 0 && usoDelCupon.aPagar <= 0;
   // Valores simples (no el objeto del cupón) para usarlos dentro de guardar().
   const cuponId = cuponElegido?.id ?? null;
   const cuponAplicado = usoDelCupon.aplicado;
   const cuponAPagar = usoDelCupon.aPagar;
+  const saldoDelCuponElegido = cuponElegido?.saldo ?? 0;
 
   async function guardar() {
     setError(null);
@@ -534,7 +541,7 @@ export function NuevaVentaForm({
         return;
       }
     }
-    if (facturaElectronicaActiva && facturarElectronicamente && !numeroDocumento.trim()) {
+    if (facturaElectronicaActiva && facturarElectronicamente && !cuponCubreTodo && !numeroDocumento.trim()) {
       setError("El número de documento del cliente es obligatorio para facturar electrónicamente.");
       return;
     }
@@ -550,6 +557,11 @@ export function NuevaVentaForm({
       }
     } else if (cuponId !== null && !(total > 0)) {
       setError("No se puede usar un cupón en una venta sin valor.");
+      return;
+    } else if (cuponNoCabe) {
+      setError(
+        `El cupón elegido es de ${formatoPesos(saldoDelCuponElegido)} y se usa completo: la compra tiene que ser de ${formatoPesos(saldoDelCuponElegido)} o más. Agrega productos o elige "No usar cupón".`,
+      );
       return;
     } else if (!metodoPago && !cuponCubreTodo) {
       setError("Selecciona un método de pago.");
@@ -683,13 +695,20 @@ export function NuevaVentaForm({
         setUltimaVenta({
           id: resultado.ventaId,
           venceEn: instanteEnQueSeAcabaDeshacer(),
-          cupon: cuponId ? { aplicado: cuponAplicado, pagado: cuponAPagar } : null,
+          cupon: cuponId
+            ? {
+                aplicado: cuponAplicado,
+                pagado: cuponAPagar,
+                sinFactura: facturaElectronicaActiva && facturarElectronicamente && cuponCubreTodo,
+              }
+            : null,
         });
 
         // Segundo paso, aparte de guardar la venta de siempre — si esto
         // falla, la venta ya quedó guardada igual, nunca se revierte por
-        // esto (ver CLAUDE.md).
-        if (facturaElectronicaActiva && facturarElectronicamente) {
+        // esto (ver CLAUDE.md). Se factura lo que el cliente pagó: si el cupón
+        // cubrió toda la compra no se cobró nada y no hay nada que facturar.
+        if (facturaElectronicaActiva && facturarElectronicamente && !cuponCubreTodo) {
           try {
             const resultadoFactura = await facturarVentaElectronicamente(
               resultado.ventaId,
@@ -809,6 +828,11 @@ export function NuevaVentaForm({
             />
             <span>Facturar electrónicamente (DIAN)</span>
           </label>
+          {facturarElectronicamente && cuponCubreTodo && (
+            <p className="mt-2 pl-6 text-xs text-amber-700">
+              El cupón cubre toda la compra y no se cobra nada: no se generará factura electrónica.
+            </p>
+          )}
           {facturarElectronicamente && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
@@ -1269,7 +1293,7 @@ export function NuevaVentaForm({
               ) : (
                 <>
                   <p className="mb-2 text-xs text-gray-400">
-                    Descuenta lo que alcance; lo que sobre queda para otra compra.
+                    Un cupón se usa completo: la compra tiene que valer lo mismo que el cupón o más.
                   </p>
                   <div className="space-y-1.5">
                     <label className="flex items-center gap-2 text-sm text-gray-700">
@@ -1281,37 +1305,53 @@ export function NuevaVentaForm({
                       />
                       No usar cupón
                     </label>
-                    {cuponesCliente.map((cupon) => (
-                      <label key={cupon.id} className="flex items-start gap-2 text-sm text-gray-700">
-                        <input
-                          type="radio"
-                          name="cupon"
-                          className="mt-0.5"
-                          checked={cuponElegidoId === cupon.id}
-                          onChange={() => setCuponElegidoId(cupon.id)}
-                        />
-                        <span>
-                          {cupon.saldo < cupon.monto ? (
-                            <>
-                              Cupón con {formatoPesos(cupon.saldo)} disponibles
-                              <span className="text-gray-400"> (era de {formatoPesos(cupon.monto)})</span>
-                            </>
-                          ) : (
-                            <>Cupón de {formatoPesos(cupon.saldo)}</>
-                          )}
-                          <span className="block text-xs text-gray-400">
-                            {cupon.fechaVencimiento
-                              ? `vence el ${formatoDiaCorto(cupon.fechaVencimiento)}`
-                              : "sin fecha de vencimiento"}
-                            {cupon.ventaOrigen ? ` · devolución de la venta #${cupon.ventaOrigen}` : ""}
+                    {cuponesCliente.map((cupon) => {
+                      // Un cupón que vale más que la compra no se puede usar: saldría a
+                      // medias. Se muestra apagado, con el motivo.
+                      const cabe = aplicacionDeCupon(cupon.saldo, total).cabe;
+                      return (
+                        <label
+                          key={cupon.id}
+                          className={`flex items-start gap-2 text-sm ${cabe ? "text-gray-700" : "text-gray-400"}`}
+                        >
+                          <input
+                            type="radio"
+                            name="cupon"
+                            className="mt-0.5"
+                            checked={cuponElegidoId === cupon.id}
+                            disabled={!cabe}
+                            onChange={() => setCuponElegidoId(cupon.id)}
+                          />
+                          <span>
+                            {cupon.saldo < cupon.monto ? (
+                              <>
+                                Cupón con {formatoPesos(cupon.saldo)} disponibles
+                                <span className="text-gray-400"> (era de {formatoPesos(cupon.monto)})</span>
+                              </>
+                            ) : (
+                              <>Cupón de {formatoPesos(cupon.saldo)}</>
+                            )}
+                            <span className="block text-xs text-gray-400">
+                              {cupon.fechaVencimiento
+                                ? `vence el ${formatoDiaCorto(cupon.fechaVencimiento)}`
+                                : "sin fecha de vencimiento"}
+                              {cupon.ventaOrigen ? ` · devolución de la venta #${cupon.ventaOrigen}` : ""}
+                            </span>
+                            {!cabe && (
+                              <span className="block text-xs text-amber-700">
+                                Se usa completo: la compra tiene que ser de {formatoPesos(cupon.saldo)} o más.
+                              </span>
+                            )}
                           </span>
-                        </span>
-                      </label>
-                    ))}
+                        </label>
+                      );
+                    })}
                   </div>
-                  {cuponElegido && usoDelCupon.sobra > 0 && (
-                    <p className="mt-2 text-xs text-gray-500">
-                      Al cupón le quedarán {formatoPesos(usoDelCupon.sobra)} para otra compra.
+                  {cuponNoCabe && (
+                    <p className="mt-2 text-xs text-red-600">
+                      El cupón elegido es de {formatoPesos(saldoDelCuponElegido)} y se usa completo: la
+                      compra tiene que ser de {formatoPesos(saldoDelCuponElegido)} o más. Agrega productos
+                      o elige &quot;No usar cupón&quot;.
                     </p>
                   )}
                 </>
@@ -1345,7 +1385,7 @@ export function NuevaVentaForm({
                 </>
               )}
             </div>
-            {cuponElegido ? (
+            {cuponElegido && usoDelCupon.cabe ? (
               <div className="text-right">
                 <p className="text-xs text-gray-500">
                   Productos {formatoPesos(total)} − cupón {formatoPesos(usoDelCupon.aplicado)}
@@ -1396,6 +1436,8 @@ export function NuevaVentaForm({
             Venta agregada correctamente.
             {ultimaVenta.cupon &&
               ` Se usó un cupón de ${formatoPesos(ultimaVenta.cupon.aplicado)}; el cliente pagó ${formatoPesos(ultimaVenta.cupon.pagado)}.`}
+            {ultimaVenta.cupon?.sinFactura &&
+              " No se generó factura electrónica: el cupón cubrió toda la compra y no se cobró nada."}
           </span>
           {segundosRestantes > 0 && (
             <button

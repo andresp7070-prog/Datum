@@ -13,6 +13,7 @@ import {
   impideAnularVenta,
   type EstadoDevolucion,
 } from "@/lib/devoluciones";
+import { factorDeCobro, totalDeProductos } from "@/lib/cupones";
 
 // Catálogo de la DIAN para correction_concept_code de notas débito —
 // distinto al de notas crédito, nunca intercambiables (confirmado
@@ -57,7 +58,7 @@ export async function anularFacturaConNotaCredito(
       supabase.from("empresas").select("responsable_iva").eq("id", perfil.empresa_id).single(),
       supabase
         .from("ventas")
-        .select("cliente_nombre, contacto_id")
+        .select("cliente_nombre, contacto_id, cupon_monto")
         .eq("id", ventaId)
         .eq("empresa_id", perfil.empresa_id)
         .single(),
@@ -176,7 +177,14 @@ export async function anularFacturaConNotaCredito(
   }
 
   const responsableIva = empresa.responsable_iva === true;
-  const { items, monto } = construirItemsFactura(itemsVenta, nombrePorItem, responsableIva);
+  // La factura salió por lo que el cliente pagó (productos − cupón, si la venta usó
+  // uno), así que la nota crédito que la anula usa exactamente los mismos valores.
+  const { items, monto } = construirItemsFactura(
+    itemsVenta,
+    nombrePorItem,
+    responsableIva,
+    factorDeCobro(totalDeProductos(itemsVenta), venta.cupon_monto),
+  );
 
   // Fila 'pendiente' puesta ANTES de llamar a Factus, mismo criterio que
   // facturas_electronicas — si la función se cae a mitad de camino, queda

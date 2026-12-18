@@ -8,8 +8,11 @@ import { ahoraFecha, formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
 import {
   MENSAJE_VENTA_ANULADA,
   mensajeMontoSobreElTope,
+  mensajeMontoSobreLoPagado,
+  repartirLoDevuelto,
+  soloDevuelveElCupon,
   topeDeMonto,
-  valorDeLoDevuelto,
+  type RepartoDeLoDevuelto,
 } from "@/lib/devoluciones";
 import {
   buscarVentaParaDevolucion,
@@ -41,6 +44,8 @@ type Exito = {
   // La venta tiene factura y se esperaba nota, pero la respuesta no la trajo
   // (ej. la devolución quedó aceptada pero la conexión se cortó al responder).
   notaPorConfirmar: boolean;
+  // Qué pasó con el cupón con el que se pagó la venta, si usó uno.
+  cupon: string | null;
 };
 
 function formatoMoneda(valor: number) {
@@ -58,13 +63,14 @@ const COLOR_ESTADO: Record<DevolucionPrevia["estado"], string> = {
   rechazada: "bg-red-50 text-red-700",
 };
 
-// El valor de lo que se devuelve, con la MISMA regla con la que el servidor le
-// pone tope al reembolso o al cupón (el precio promedio que el cliente pagó por
-// ese producto en la venta). null si no se puede calcular.
-function valorSeleccionado(
+// Cuánto vale lo que se devuelve y cuánto de eso pagó el cliente en dinero (el resto
+// lo cubrió el cupón de la venta, si usó uno), con la MISMA regla con la que el
+// servidor le pone tope al reembolso o al cupón (el precio promedio que el cliente
+// pagó por ese producto en la venta). null si no se puede calcular.
+function repartoSeleccionado(
   venta: VentaEncontrada,
   selecciones: Record<string, SeleccionItem>,
-): number | null {
+): RepartoDeLoDevuelto | null {
   const lineasVenta = venta.items.map((item) => ({
     id: item.ventaItemId,
     item_id: item.itemId,
@@ -78,18 +84,65 @@ function valorSeleccionado(
       ? [{ item_id: item.itemId, nombre_libre: item.nombreLibre, cantidad: seleccion.cantidad }]
       : [];
   });
-  return valorDeLoDevuelto(lineasVenta, devueltos);
+  return repartirLoDevuelto(lineasVenta, devueltos, venta.cupon?.monto ?? 0);
 }
 
-// De entrada el monto es el valor de lo devuelto (en pesos enteros): quien
-// registra lo puede bajar, nunca subir.
-function montoSugerido(valor: number | null): string {
-  return valor !== null && valor > 0 ? String(topeDeMonto(valor)) : "";
+// De entrada el monto es lo que el cliente pagó en dinero por lo devuelto (en pesos
+// enteros): quien registra lo puede bajar, nunca subir.
+function montoSugerido(reparto: RepartoDeLoDevuelto | null): string {
+  return reparto !== null && topeDeMonto(reparto.pagado) > 0 ? String(topeDeMonto(reparto.pagado)) : "";
+}
+
+// Lo que se le dice a quien registra sobre el cupón con el que se pagó la venta:
+// cuánto de lo devuelto lo cubrió el cupón y qué pasa con él. Es solo una vista
+// previa — quien manda es la base de datos al guardar.
+export function describirElCupon(
+  cupon: NonNullable<VentaEncontrada["cupon"]>,
+  reparto: RepartoDeLoDevuelto | null,
+): string | null {
+  if (reparto === null || reparto.cupon <= 0) return null;
+  const hasta = cupon.fechaVencimiento
+    ? `hasta el ${formatoDiaCorto(cupon.fechaVencimiento)}`
+    : "sin fecha de vencimiento";
+  if (cupon.recuperable === true) {
+    return `${formatoMoneda(reparto.cupon)} de lo que devuelves los cubrió el cupón: con un reembolso o un cupón nuevo, esa parte vuelve al cupón de la venta y el cliente podrá usarlo otra vez (${hasta}). Con un cambio de producto el cupón no vuelve.`;
+  }
+  if (cupon.recuperable === false) {
+    return `${formatoMoneda(reparto.cupon)} de lo que devuelves los cubrió un cupón que ya no está vigente (venció o se canceló), así que esa parte no se puede devolver: el cliente recupera solo lo que pagó en dinero.`;
+  }
+  return `${formatoMoneda(reparto.cupon)} de lo que devuelves los cubrió el cupón. No se pudo revisar si sigue vigente: Datum lo decide al guardar.`;
+}
+
+// Qué pasó con el cupón de la venta, dicho al terminar. "restituido" es lo que de
+// verdad guardó la base de datos (undefined si no se pudo leer).
+function textoDelCuponAlTerminar(
+  venta: VentaEncontrada,
+  respuesta: RespuestaAlCliente,
+  restituido: number | undefined,
+): string | null {
+  if (!venta.cupon || respuesta.resolucion === "cambio") return null;
+  if (restituido === undefined) {
+    return "No se pudo confirmar si el cupón de la venta volvió al cliente: revísalo en Promociones o en su perfil del CRM.";
+  }
+  if (restituido > 0) {
+    const hasta = venta.cupon.fechaVencimiento
+      ? `hasta el ${formatoDiaCorto(venta.cupon.fechaVencimiento)}`
+      : "sin fecha de vencimiento";
+    return `Del cupón que se usó en esa venta volvieron ${formatoMoneda(restituido)} al cliente: ya puede usarlos otra vez (${hasta}).`;
+  }
+  return venta.cupon.recuperable === false
+    ? "El cupón que se usó en esa venta ya no estaba vigente, así que su parte no volvió al cliente."
+    : "Esta devolución no devolvió nada del cupón de la venta.";
 }
 
 function resumenDeLaRespuesta(respuesta: RespuestaAlCliente, catalogo: ItemCatalogo[]): string {
   if (respuesta.resolucion === "reembolso") {
-    return `Se resolvió con un reembolso de ${formatoMoneda(respuesta.montoReembolso ?? 0)}.`;
+    // Un reembolso de $0: el cliente no había puesto dinero por lo que devolvió (todo
+    // lo cubrió el cupón), así que solo vuelve el cupón.
+    if (!respuesta.montoReembolso) {
+      return "Se resolvió devolviendo solo el cupón: el cliente no había puesto dinero por esos productos.";
+    }
+    return `Se resolvió con un reembolso de ${formatoMoneda(respuesta.montoReembolso)}.`;
   }
   if (respuesta.resolucion === "cupon") {
     const vence = respuesta.cuponVencimiento
@@ -257,13 +310,16 @@ export function NuevaDevolucionForm({
       }
       respuestaCliente = { resolucion: "cambio", itemCambioId, cantidadCambio: cantidad };
     } else {
-      const valor = valorSeleccionado(venta, selecciones);
-      const monto = Number(montoManual ?? montoSugerido(valor)) || 0;
+      const reparto = repartoSeleccionado(venta, selecciones);
+      const monto = Number(montoManual ?? montoSugerido(reparto)) || 0;
       if (respuesta === "cupon" && !venta.contactoId) {
         setError("Esta venta no tiene un cliente del CRM asociado — no se puede crear un cupón.");
         return;
       }
-      if (monto <= 0) {
+      // Si el cliente no puso dinero por lo que devuelve (todo lo cubrió el cupón), el
+      // reembolso es de $0: solo vuelve el cupón. Un cupón nuevo nunca puede ser de $0.
+      const reembolsoSoloDelCupon = respuesta === "reembolso" && soloDevuelveElCupon(reparto);
+      if (monto <= 0 && !reembolsoSoloDelCupon) {
         setError(
           respuesta === "cupon"
             ? "El monto del cupón debe ser mayor a cero."
@@ -271,8 +327,12 @@ export function NuevaDevolucionForm({
         );
         return;
       }
-      if (valor !== null && monto > topeDeMonto(valor)) {
-        setError(mensajeMontoSobreElTope(topeDeMonto(valor)));
+      if (reparto !== null && monto > topeDeMonto(reparto.pagado)) {
+        setError(
+          reparto.cupon > 0
+            ? mensajeMontoSobreLoPagado(topeDeMonto(reparto.pagado))
+            : mensajeMontoSobreElTope(topeDeMonto(reparto.pagado)),
+        );
         return;
       }
       respuestaCliente =
@@ -306,6 +366,7 @@ export function NuevaDevolucionForm({
           Boolean(venta.facturaElectronica) &&
           respuestaCliente.resolucion !== "cambio" &&
           !resultado.notaCredito,
+        cupon: textoDelCuponAlTerminar(venta, respuestaCliente, resultado.cuponRestituido),
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo registrar la devolución.");
@@ -320,6 +381,7 @@ export function NuevaDevolucionForm({
         <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
           Devolución registrada. {exito.resumen}
         </p>
+        {exito.cupon && <p className="mt-3 text-sm text-gray-700">{exito.cupon}</p>}
         {exito.nota && (
           <p className="mt-3 text-sm text-gray-700">
             Nota crédito {exito.nota.numero} emitida ante la DIAN
@@ -445,9 +507,13 @@ export function NuevaDevolucionForm({
     );
   }
 
-  const valorDevuelto = valorSeleccionado(venta, selecciones);
-  const tope = valorDevuelto !== null ? topeDeMonto(valorDevuelto) : null;
-  const montoTexto = montoManual ?? montoSugerido(valorDevuelto);
+  const reparto = repartoSeleccionado(venta, selecciones);
+  const valorDevuelto = reparto?.valor ?? null;
+  // Lo máximo que se puede dar en dinero (o en un cupón nuevo): lo que el cliente pagó.
+  const tope = reparto !== null ? topeDeMonto(reparto.pagado) : null;
+  const montoTexto = montoManual ?? montoSugerido(reparto);
+  // El cliente no puso dinero por lo que devuelve (todo lo cubrió el cupón): solo vuelve el cupón.
+  const soloCupon = soloDevuelveElCupon(reparto);
   const hayProductosMarcados = venta.items.some((item) => selecciones[item.ventaItemId]?.seleccionado);
   const puedeCambiar = catalogo.length > 0;
   // Con factura electrónica, reembolsar o dar un cupón emite la nota crédito.
@@ -462,6 +528,22 @@ export function NuevaDevolucionForm({
       </p>
 
       {venta.facturaElectronica && <AvisoFacturaElectronica numero={venta.facturaElectronica.numero} />}
+
+      {venta.cupon && (
+        <p className="mb-4 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">
+          <span className="font-medium">
+            Esta venta se pagó en parte con un cupón de {formatoMoneda(venta.cupon.monto)}.
+          </span>{" "}
+          Solo se devuelve en dinero (o en un cupón nuevo) lo que el cliente pagó; la parte que cubrió el
+          cupón vuelve al cupón, si todavía está vigente.
+        </p>
+      )}
+      {venta.errorCupon && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+          No se pudo revisar si esta venta se pagó con un cupón ({venta.errorCupon}). Datum lo vuelve a
+          revisar al guardar.
+        </p>
+      )}
 
       <DevolucionesPrevias devoluciones={venta.devolucionesPrevias} />
 
@@ -551,6 +633,12 @@ export function NuevaDevolucionForm({
             Valor de lo que se devuelve: {formatoMoneda(valorDevuelto)}
           </p>
         )}
+        {hayProductosMarcados && venta.cupon && reparto !== null && reparto.cupon > 0 && (
+          <p className="mt-1 text-xs text-gray-500">
+            De eso, el cliente pagó {formatoMoneda(reparto.pagado)} en dinero.{" "}
+            {describirElCupon(venta.cupon, reparto)}
+          </p>
+        )}
       </section>
 
       <section className="mt-4 rounded-xl border border-gray-200 p-4">
@@ -596,7 +684,9 @@ export function NuevaDevolucionForm({
               checked={respuesta === "reembolso"}
               onChange={() => setRespuesta("reembolso")}
             />
-            Devolver el dinero (reembolso)
+            {soloCupon
+              ? "Devolver el cupón al cliente (no hay dinero que reembolsar)"
+              : "Devolver el dinero (reembolso)"}
           </label>
           {puedeCambiar && (
             <label className="flex items-center gap-2">
@@ -608,11 +698,13 @@ export function NuevaDevolucionForm({
               Cambio de producto
             </label>
           )}
-          <label className={`flex items-center gap-2 ${venta.contactoId ? "" : "text-gray-400"}`}>
+          <label
+            className={`flex items-center gap-2 ${venta.contactoId && !soloCupon ? "" : "text-gray-400"}`}
+          >
             <input
               type="radio"
               checked={respuesta === "cupon"}
-              disabled={!venta.contactoId}
+              disabled={!venta.contactoId || soloCupon}
               onChange={() => setRespuesta("cupon")}
             />
             Cupón para una compra futura
@@ -632,39 +724,50 @@ export function NuevaDevolucionForm({
 
         {respuesta !== "cambio" && (
           <div className="mt-4">
-            <div className="grid max-w-md grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-gray-700">
-                  {respuesta === "cupon" ? "Monto del cupón" : "Monto del reembolso"}
-                </label>
-                <EntradaMoneda
-                  value={montoTexto}
-                  onChange={setMontoManual}
-                  className="w-full rounded-lg border border-gray-300 py-2 pl-6 pr-2 text-sm focus:border-gray-500 focus:outline-none"
-                />
-              </div>
-              {respuesta === "cupon" && (
+            {/* Si el cliente no puso dinero por lo que devuelve, no hay monto que escribir:
+                solo vuelve el cupón. */}
+            {!(respuesta === "reembolso" && soloCupon) && (
+              <div className="grid max-w-md grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-gray-700">
-                    Vence (opcional)
+                    {respuesta === "cupon" ? "Monto del cupón" : "Monto del reembolso"}
                   </label>
-                  <input
-                    type="date"
-                    min={ahoraFecha()}
-                    value={cuponVencimiento}
-                    onChange={(e) => setCuponVencimiento(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-gray-500 focus:outline-none"
+                  <EntradaMoneda
+                    value={montoTexto}
+                    onChange={setMontoManual}
+                    className="w-full rounded-lg border border-gray-300 py-2 pl-6 pr-2 text-sm focus:border-gray-500 focus:outline-none"
                   />
                 </div>
-              )}
-            </div>
+                {respuesta === "cupon" && (
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">
+                      Vence (opcional)
+                    </label>
+                    <input
+                      type="date"
+                      min={ahoraFecha()}
+                      value={cuponVencimiento}
+                      onChange={(e) => setCuponVencimiento(e.target.value)}
+                      className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-gray-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
             {hayProductosMarcados && tope !== null && tope > 0 && (
               <p className="mt-2 text-xs text-gray-500">
-                Valor de lo devuelto: {formatoMoneda(tope)}. Ya está escrito como monto: puedes bajarlo,
-                pero no subirlo.
+                {venta.cupon ? "Lo que el cliente pagó en dinero por lo devuelto" : "Valor de lo devuelto"}:{" "}
+                {formatoMoneda(tope)}. Ya está escrito como monto: puedes bajarlo, pero no subirlo.
               </p>
             )}
-            {hayProductosMarcados && tope === 0 && (
+            {hayProductosMarcados && tope === 0 && soloCupon && (
+              <p className="mt-2 text-xs text-gray-600">
+                El cliente pagó esto por completo con el cupón, así que no hay dinero que reembolsar ni
+                que convertir en un cupón nuevo. Al guardar, el cupón vuelve a estar disponible
+                {venta.cupon?.recuperable === false ? " — salvo que ya no esté vigente, y entonces no vuelve" : ""}.
+              </p>
+            )}
+            {hayProductosMarcados && tope === 0 && !soloCupon && (
               <p className="mt-2 text-xs text-amber-700">
                 Lo que se devuelve no tiene valor porque no se cobró (ej. la unidad gratis de un 2x1): no
                 hay nada que reembolsar ni convertir en cupón.

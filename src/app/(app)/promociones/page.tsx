@@ -4,7 +4,7 @@ import Link from "next/link";
 import { obtenerContextoPunto } from "@/lib/puntos";
 import { ahoraFecha, formatoDiaCorto, formatoFecha } from "@/lib/fecha";
 import { DescargarCsv } from "@/components/descargar-csv";
-import { estadoCupon } from "@/lib/cupones";
+import { agruparUsosPorCupon, estadoCupon, type UsoDeCupon } from "@/lib/cupones";
 
 type Promocion = {
   id: string;
@@ -88,7 +88,11 @@ export default async function PromocionesPage() {
     query = query.or(`punto_venta_id.is.null,punto_venta_id.eq.${puntoSeleccionado}`);
   }
 
-  const [{ data, error: errorPromociones }, { data: dataCupones, error: errorCupones }] = await Promise.all([
+  const [
+    { data, error: errorPromociones },
+    { data: dataCupones, error: errorCupones },
+    { data: dataUsos, error: errorUsos },
+  ] = await Promise.all([
     query,
     supabase
       .from("cupones")
@@ -97,7 +101,16 @@ export default async function PromocionesPage() {
       )
       .eq("empresa_id", perfil.empresa_id)
       .order("created_at", { ascending: false }),
+    // En qué ventas se usó cada cupón. Consulta aparte: si falla, la lista de cupones
+    // sigue completa y solo se pierde ese detalle (y se avisa).
+    supabase
+      .from("ventas")
+      .select("id, numero_venta, fecha, cupon_id, cupon_monto, anulada")
+      .eq("empresa_id", perfil.empresa_id)
+      .not("cupon_id", "is", null)
+      .order("fecha", { ascending: false }),
   ]);
+  const usosPorCupon = agruparUsosPorCupon((dataUsos ?? []) as unknown as UsoDeCupon[]);
 
   const promociones = (data ?? []) as Promocion[];
 
@@ -199,10 +212,18 @@ export default async function PromocionesPage() {
         ) : cupones.length === 0 ? (
           <p className="text-gray-400">Todavía no hay cupones de clientes.</p>
         ) : (
+          <>
+          {errorUsos && (
+            <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
+              No se pudo cargar en qué ventas se usaron los cupones ({errorUsos.message}). La lista
+              de cupones está completa.
+            </p>
+          )}
           <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200">
             {cupones.map(({ cupon, estado }) => {
               const disponible = Number(cupon.monto) - Number(cupon.monto_usado);
               const ventaOrigen = cupon.devoluciones?.ventas?.numero_venta;
+              const ventasQueLoUsaron = usosPorCupon.get(cupon.id) ?? [];
               return (
                 <li key={cupon.id} className="flex items-center justify-between gap-4 px-4 py-3">
                   <div>
@@ -218,6 +239,12 @@ export default async function PromocionesPage() {
                           : "sin fecha de vencimiento",
                       ].join(" · ")}
                     </p>
+                    {ventasQueLoUsaron.map((uso) => (
+                      <p key={uso.id} className="text-xs text-green-700">
+                        Usado en la venta {uso.numero_venta !== null ? `#${uso.numero_venta}` : ""} ·{" "}
+                        {formatoMoneda(Number(uso.cupon_monto))} · {formatoFecha(uso.fecha)}
+                      </p>
+                    ))}
                   </div>
                   <div className="text-right">
                     <p className="whitespace-nowrap text-sm font-medium text-gray-900">
@@ -232,6 +259,7 @@ export default async function PromocionesPage() {
               );
             })}
           </ul>
+          </>
         )}
       </section>
     </div>

@@ -6,7 +6,8 @@ import { leerTodas } from "@/lib/leer-todas";
 import { etiquetaMetodoPago, filtroDesdeParametros, limitesDelFiltro } from "../consulta-ventas";
 
 // Descarga TODAS las ventas del filtro activo del Historial (no solo la página
-// que se ve en pantalla), en el mismo formato de siempre más dos columnas:
+// que se ve en pantalla), en el mismo formato de siempre más tres columnas:
+// "Cupón usado" (lo que cubrió un cupón; "Monto" es lo que el cliente pagó),
 // "Importada" y "Anulada". Lee en tandas de 1.000 porque Supabase corta cada
 // consulta ahí sin avisar (ver src/lib/leer-todas.ts).
 const MAXIMO_VENTAS = 50_000;
@@ -15,6 +16,7 @@ type VentaExportada = {
   fecha: string;
   cliente_nombre: string | null;
   monto: number;
+  cupon_monto: number | string;
   metodo_pago: string | null;
   anulada: boolean;
   importada: boolean;
@@ -74,7 +76,7 @@ export async function GET(request: Request) {
       let consulta = supabase
         .from("ventas")
         .select(
-          "fecha, cliente_nombre, monto, metodo_pago, anulada, importada, ventas_items ( cantidad, nombre_libre, inventario_items ( nombre ) )",
+          "fecha, cliente_nombre, monto, cupon_monto, metodo_pago, anulada, importada, ventas_items ( cantidad, nombre_libre, inventario_items ( nombre ) )",
         )
         .eq("empresa_id", perfil.empresa_id)
         .order("fecha", { ascending: false })
@@ -103,6 +105,7 @@ export async function GET(request: Request) {
     fecha: formatoFechaHora(venta.fecha),
     cliente: venta.cliente_nombre ?? "",
     monto: Number(venta.monto),
+    cupon: Number(venta.cupon_monto) > 0 ? Number(venta.cupon_monto) : "",
     metodo_pago: venta.metodo_pago
       ? (etiquetaMetodoPago[venta.metodo_pago] ?? venta.metodo_pago)
       : "",
@@ -120,6 +123,7 @@ export async function GET(request: Request) {
     { clave: "fecha", titulo: "Fecha" },
     { clave: "cliente", titulo: "Cliente" },
     { clave: "monto", titulo: "Monto" },
+    { clave: "cupon", titulo: "Cupón usado" },
     { clave: "metodo_pago", titulo: "Método de pago" },
     { clave: "productos", titulo: "Productos" },
     { clave: "importada", titulo: "Importada" },

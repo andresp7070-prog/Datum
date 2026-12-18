@@ -2,6 +2,8 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ahoraFecha } from "@/lib/fecha";
+import { estadoCupon, saldoDelCupon, type CuponDisponible, type EstadoGuardadoDelCupon } from "@/lib/cupones";
 import {
   crearYValidarFacturaFactus,
   enviarFacturaPorCorreo,
@@ -29,6 +31,63 @@ export async function obtenerDocumentoCliente(
     tipoDocumento: typeof atributos.tipo_documento === "string" ? atributos.tipo_documento : null,
     numeroDocumento: typeof atributos.numero_documento === "string" ? atributos.numero_documento : null,
   };
+}
+
+// Los cupones de un cliente que se pueden usar hoy en una venta: activos, sin
+// vencer (con el día de hoy en Colombia) y con saldo. Sesión normal: RLS ya
+// limita esto a los cupones de la propia empresa. A quien llama le sirve para
+// mostrar la lista al elegir cliente; la base de datos (registrar_venta) vuelve a
+// revisar todo al guardar, así que una lista vieja nunca deja usar un cupón de más.
+export async function obtenerCuponesDelCliente(
+  contactoId: string,
+): Promise<{ cupones: CuponDisponible[]; error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { cupones: [], error: "No hay sesión activa." };
+
+  const { data, error } = await supabase
+    .from("cupones")
+    .select(
+      "id, monto, monto_usado, fecha_vencimiento, estado, created_at, devoluciones ( ventas ( numero_venta ) )",
+    )
+    .eq("contacto_id", contactoId)
+    .eq("estado", "activo");
+  if (error) return { cupones: [], error: error.message };
+
+  const hoy = ahoraFecha();
+  const filas = (data ?? []) as unknown as {
+    id: string;
+    monto: number | string;
+    monto_usado: number | string;
+    fecha_vencimiento: string | null;
+    estado: EstadoGuardadoDelCupon;
+    created_at: string;
+    devoluciones: { ventas: { numero_venta: number | null } | null } | null;
+  }[];
+
+  const cupones = filas
+    .filter((fila) => estadoCupon(fila, hoy).vigente && saldoDelCupon(fila) > 0)
+    // Primero los que vencen antes (los que no vencen, al final); a igual
+    // vencimiento, el más viejo primero.
+    .sort((a, b) => {
+      if (a.fecha_vencimiento !== b.fecha_vencimiento) {
+        if (a.fecha_vencimiento === null) return 1;
+        if (b.fecha_vencimiento === null) return -1;
+        return a.fecha_vencimiento < b.fecha_vencimiento ? -1 : 1;
+      }
+      return a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0;
+    })
+    .map((fila) => ({
+      id: fila.id,
+      monto: Number(fila.monto),
+      saldo: saldoDelCupon(fila),
+      fechaVencimiento: fila.fecha_vencimiento,
+      ventaOrigen: fila.devoluciones?.ventas?.numero_venta ?? null,
+    }));
+
+  return { cupones, error: null };
 }
 
 // Cuántas unidades del producto de una promoción de fidelidad lleva
@@ -69,9 +128,13 @@ export async function guardarVenta(input: {
   clienteTelefono: string;
   clienteEmail: string;
   fecha: string;
+  // Vacío solo cuando un cupón cubre toda la compra y no hay nada que cobrar.
   metodoPago: string;
   items: ItemVentaInput[];
   puntoVentaId?: string | null;
+  // Cupón del cliente que se usa como parte del pago (uno por venta). La base de
+  // datos decide cuánto cubre y lo revisa todo — ver registrar_venta().
+  cuponId?: string | null;
 }): Promise<{ error: string | null; ventaId?: string }> {
   const supabase = await createClient();
   const {
@@ -89,7 +152,7 @@ export async function guardarVenta(input: {
     return { error: "Tu usuario no tiene una empresa asignada." };
   }
 
-  const { data: ventaId, error } = await supabase.rpc("registrar_venta", {
+  const parametros: Record<string, unknown> = {
     p_empresa_id: perfil.empresa_id,
     p_contacto_id: input.contactoId,
     p_cliente_nombre: input.clienteNombre,
@@ -107,9 +170,15 @@ export async function guardarVenta(input: {
       descuento_aplicado: item.descuentoAplicado,
     })),
     p_fecha: input.fecha,
-    p_metodo_pago: input.metodoPago,
+    p_metodo_pago: input.metodoPago || null,
     p_punto_venta_id: input.puntoVentaId ?? null,
-  });
+  };
+  // El cupón solo se manda cuando se usa uno: una venta normal llama a la
+  // función exactamente igual que siempre, aunque la base de datos todavía no
+  // tenga la versión con cupón.
+  if (input.cuponId) parametros.p_cupon_id = input.cuponId;
+
+  const { data: ventaId, error } = await supabase.rpc("registrar_venta", parametros);
 
   if (error) return { error: error.message };
   return { error: null, ventaId: ventaId as string };

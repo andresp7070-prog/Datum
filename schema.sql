@@ -2374,8 +2374,8 @@ create table devoluciones_items (
 );
 
 -- Crédito a favor de un cliente cuando la resolución de una devolución es
--- 'cupon' — se aplica como parte del pago en una venta futura (ese
--- descuento en el formulario de venta todavía no está construido).
+-- 'cupon' — se aplica como parte del pago en una venta futura (en el formulario
+-- "Agregar venta", desde 2026-12-18: ver registrar_venta() más abajo).
 create table cupones (
   id uuid primary key default gen_random_uuid(),
   empresa_id uuid references empresas(id) not null,
@@ -2387,6 +2387,16 @@ create table cupones (
   estado text not null default 'activo' check (estado in ('activo','usado','vencido','cancelado')),
   created_at timestamptz default now()
 );
+
+-- Usar un cupón en una venta (agregado 2026-12-18). La venta guarda qué cupón
+-- se usó y cuánto de su saldo cubrió. Por eso ventas.monto de una venta con
+-- cupón es lo que el cliente de verdad pagó (productos − cupón), igual criterio
+-- de caja que los apartados: los productos de la venta quedan completos en
+-- ventas_items, pero esa parte de la plata ya había entrado en la venta de la
+-- que salió el cupón y no se cuenta dos veces. Se llenan solo desde
+-- registrar_venta(); una venta sin cupón queda en null / 0.
+alter table ventas add column if not exists cupon_id uuid references cupones(id);
+alter table ventas add column if not exists cupon_monto numeric(12,2) not null default 0 check (cupon_monto >= 0);
 
 -- Registra una devolución o garantía en 'pendiente', con sus productos. No
 -- mueve nada de inventario ni de dinero todavía — eso solo pasa al
@@ -3713,6 +3723,34 @@ $$;
 -- si no, lo busca por teléfono o lo crea. Luego crea la venta y cada item
 -- (lo que dispara el descuento de inventario automático solo para productos).
 -- Si algo falla a mitad de camino, no queda nada guardado a medias.
+--
+-- Cupón (agregado 2026-12-18): si llega p_cupon_id, se usa como parte del pago.
+-- Se aplica lo que alcance — el menor entre el saldo del cupón y lo que valen
+-- los productos —, queda guardado en ventas.cupon_id / cupon_monto, y
+-- ventas.monto pasa a ser lo que el cliente de verdad paga (productos − cupón).
+-- El cupón se bloquea mientras se usa (for update), así dos ventas al mismo
+-- tiempo nunca gastan el mismo saldo dos veces. Sin p_cupon_id, la función se
+-- comporta exactamente igual que antes.
+--
+-- La versión anterior (11 parámetros, sin p_cupon_id) se borra acá: con las dos
+-- creadas a la vez, una llamada sin cupón encajaría en las dos y Postgres
+-- respondería "function is not unique". Se borra cualquier versión de
+-- registrar_venta, así sea una vieja que haya quedado de antes.
+do $$
+declare
+  v_firma regprocedure;
+begin
+  for v_firma in
+    select p.oid::regprocedure
+    from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname = 'registrar_venta'
+  loop
+    execute 'drop function ' || v_firma;
+  end loop;
+end;
+$$;
+
 create or replace function registrar_venta(
   p_empresa_id uuid,
   p_contacto_id uuid,           -- confirmado en el buscador; null si es cliente nuevo o no se buscó
@@ -3724,8 +3762,9 @@ create or replace function registrar_venta(
   p_items jsonb,                 -- ej. [{"item_id":"...","cantidad":1,"precio_unitario":20000,"promocion_id":null,"descuento_aplicado":0}, ...]
                                   -- o, sin catálogo (empresa sin Inventario): [{"nombre_libre":"Camisa talla M","cantidad":1,"precio_unitario":45000,"costo_unitario":20000}, ...]
   p_fecha timestamptz default null,  -- si la persona cambió la fecha/hora sugerida; null = usar el momento actual
-  p_metodo_pago text default null,   -- uno de los valores en empresas.metodos_pago_disponibles
-  p_punto_venta_id uuid default null -- solo si la empresa usa puntos_venta; null para el resto
+  p_metodo_pago text default null,   -- uno de los valores en empresas.metodos_pago_disponibles; null si el cupón cubre todo
+  p_punto_venta_id uuid default null, -- solo si la empresa usa puntos_venta; null para el resto
+  p_cupon_id uuid default null        -- cupón del cliente que se usa como parte del pago; null = ninguno
 )
 returns uuid
 language plpgsql
@@ -3733,7 +3772,9 @@ as $$
 declare
   v_contacto_id uuid;
   v_venta_id uuid;
-  v_monto_total numeric(12,2);
+  v_monto_total numeric(12,2);   -- lo que valen los productos, ya con los descuentos de promociones
+  v_cupon cupones%rowtype;
+  v_cupon_aplicado numeric(12,2) := 0;
   v_item jsonb;
 begin
   -- 1. Cliente: si ya se confirmó uno en el buscador, se usa directo. Si no
@@ -3774,9 +3815,45 @@ begin
   into v_monto_total
   from jsonb_array_elements(p_items) as item;
 
-  -- 3. Crear la venta
-  insert into ventas (empresa_id, punto_venta_id, monto, contacto_id, cliente_nombre, atributos, fecha, metodo_pago)
-  values (p_empresa_id, p_punto_venta_id, v_monto_total, v_contacto_id, p_cliente_nombre, p_atributos_venta, coalesce(p_fecha, now()), p_metodo_pago)
+  -- 2b. Cupón: se revisa todo ANTES de crear la venta. Si algo no cuadra, la
+  --     función falla y no queda nada guardado (ni siquiera el cliente nuevo
+  --     del paso 1). El cupón se bloquea (for update) hasta que termine esta
+  --     transacción: una segunda venta que intente usarlo al mismo tiempo
+  --     espera, y cuando le toca ya ve el saldo que dejó la primera.
+  if p_cupon_id is not null then
+    if v_contacto_id is null then
+      raise exception 'Para usar un cupón la venta debe tener un cliente del CRM.';
+    end if;
+
+    select * into v_cupon from cupones where id = p_cupon_id for update;
+    if not found or v_cupon.empresa_id <> p_empresa_id then
+      raise exception 'El cupón no existe o no es de esta empresa.';
+    end if;
+    if v_cupon.contacto_id <> v_contacto_id then
+      raise exception 'Este cupón es de otro cliente.';
+    end if;
+    if v_cupon.estado <> 'activo' then
+      raise exception 'Este cupón ya no está activo (se usó, venció o se canceló).';
+    end if;
+    if v_cupon.fecha_vencimiento is not null and v_cupon.fecha_vencimiento < hoy_colombia() then
+      raise exception 'Este cupón venció el %.', to_char(v_cupon.fecha_vencimiento, 'DD/MM/YYYY');
+    end if;
+    if v_cupon.monto - v_cupon.monto_usado <= 0 then
+      raise exception 'Este cupón no tiene saldo disponible.';
+    end if;
+    if coalesce(v_monto_total, 0) <= 0 then
+      raise exception 'No se puede usar un cupón en una venta sin valor.';
+    end if;
+
+    -- Lo que alcance: el saldo del cupón o lo que valen los productos, lo menor.
+    v_cupon_aplicado := least(v_cupon.monto - v_cupon.monto_usado, v_monto_total);
+  end if;
+
+  -- 3. Crear la venta. monto = lo que el cliente de verdad paga: los productos
+  --    menos lo que cubrió el cupón (sin cupón, v_cupon_aplicado es 0 y queda
+  --    igual que siempre).
+  insert into ventas (empresa_id, punto_venta_id, monto, contacto_id, cliente_nombre, atributos, fecha, metodo_pago, cupon_id, cupon_monto)
+  values (p_empresa_id, p_punto_venta_id, v_monto_total - v_cupon_aplicado, v_contacto_id, p_cliente_nombre, p_atributos_venta, coalesce(p_fecha, now()), p_metodo_pago, p_cupon_id, v_cupon_aplicado)
   returning id into v_venta_id;
 
   -- 4. Agregar cada producto o servicio vendido, con su promoción si aplica
@@ -3798,6 +3875,17 @@ begin
     );
   end loop;
 
+  -- 5. Gastar el cupón. Pasa a 'usado' solo cuando se agota; si le sobra saldo,
+  --    sigue 'activo' para la próxima compra. (Se hace al final: si algo de
+  --    arriba falla — por ejemplo no alcanza el stock — todo se deshace junto,
+  --    cupón incluido.)
+  if p_cupon_id is not null then
+    update cupones
+    set monto_usado = monto_usado + v_cupon_aplicado,
+        estado = case when monto_usado + v_cupon_aplicado >= monto then 'usado' else estado end
+    where id = p_cupon_id;
+  end if;
+
   return v_venta_id;
 end;
 $$;
@@ -3811,15 +3899,21 @@ $$;
 -- costo que quedó congelado en la venta — la cantidad y el costo quedan
 -- exactamente igual que antes de vender, aunque no sea "el mismo" lote.
 -- No revierte nada del CRM (si creó o actualizó un contacto, se queda así).
+-- Si la venta usó un cupón (2026-12-18), el cupón recupera lo que se había
+-- gastado: vuelve a 'activo' si se había agotado con esta venta.
 create or replace function deshacer_venta(p_venta_id uuid)
 returns void
 language plpgsql
 as $$
 declare
   v_creada_en timestamptz;
+  v_cupon_id uuid;
+  v_cupon_monto numeric(12,2);
   v_item record;
 begin
-  select created_at into v_creada_en from ventas where id = p_venta_id;
+  select created_at, cupon_id, cupon_monto
+  into v_creada_en, v_cupon_id, v_cupon_monto
+  from ventas where id = p_venta_id;
   if v_creada_en is null then
     raise exception 'Venta no encontrada';
   end if;
@@ -3845,6 +3939,15 @@ begin
       where id = v_item.item_id;
     end if;
   end loop;
+
+  -- El cupón recupera lo que esta venta le había gastado. Solo pasa de
+  -- 'usado' a 'activo': uno cancelado o vencido a mano se queda como estaba.
+  if v_cupon_id is not null and v_cupon_monto > 0 then
+    update cupones
+    set monto_usado = greatest(monto_usado - v_cupon_monto, 0),
+        estado = case when estado = 'usado' then 'activo' else estado end
+    where id = v_cupon_id;
+  end if;
 
   delete from ventas_items where venta_id = p_venta_id;
   delete from ventas where id = p_venta_id;
@@ -4010,6 +4113,8 @@ create index if not exists insights_resumen_ia_empresa_id_idx on insights_resume
 -- el historial de compras/interacciones de un cliente, etc.) — sin índice,
 -- cada join o "traer todo lo de este padre" también recorre la tabla entera.
 create index if not exists ventas_contacto_id_idx on ventas (contacto_id);
+-- Las ventas que usaron un cupón (la ficha del cliente y Promociones piden "en qué venta se usó").
+create index if not exists ventas_cupon_id_idx on ventas (cupon_id) where cupon_id is not null;
 create index if not exists ventas_items_venta_id_idx on ventas_items (venta_id);
 create index if not exists ventas_items_item_id_idx on ventas_items (item_id);
 create index if not exists crm_interacciones_contacto_id_idx on crm_interacciones (contacto_id);
@@ -4686,16 +4791,23 @@ create policy "ver mis notas credito de devoluciones" on notas_credito_devolucio
 -- la venta NUNCA se borra — queda como registro permanente enlazado a la
 -- factura electrónica y a la nota crédito ya emitidas. El inventario que
 -- se había descontado se devuelve (mismo criterio que deshacer_venta,
--- solo para productos, nunca servicios).
+-- solo para productos, nunca servicios). Si la venta había usado un cupón
+-- (2026-12-18), el cupón también recupera lo que se había gastado — la venta
+-- ya no existe para efectos de cobro, así que el cliente no debe perder ese
+-- crédito (mismo criterio que deshacer_venta).
 create or replace function anular_venta(p_venta_id uuid)
 returns void
 language plpgsql
 as $$
 declare
   v_anulada boolean;
+  v_cupon_id uuid;
+  v_cupon_monto numeric(12,2);
   v_item record;
 begin
-  select anulada into v_anulada from ventas where id = p_venta_id;
+  select anulada, cupon_id, cupon_monto
+  into v_anulada, v_cupon_id, v_cupon_monto
+  from ventas where id = p_venta_id;
   if v_anulada is null then
     raise exception 'Venta no encontrada';
   end if;
@@ -4721,6 +4833,15 @@ begin
       where id = v_item.item_id;
     end if;
   end loop;
+
+  -- El cupón recupera lo que esta venta le había gastado (solo pasa de
+  -- 'usado' a 'activo'; uno cancelado o vencido a mano se queda como estaba).
+  if v_cupon_id is not null and v_cupon_monto > 0 then
+    update cupones
+    set monto_usado = greatest(monto_usado - v_cupon_monto, 0),
+        estado = case when estado = 'usado' then 'activo' else estado end
+    where id = v_cupon_id;
+  end if;
 
   update ventas set anulada = true where id = p_venta_id;
 end;

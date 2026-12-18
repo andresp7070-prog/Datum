@@ -246,6 +246,31 @@ export default async function VentasPage({
     }
   }
 
+  // Cuánto cubrió un cupón en cada venta de esta página (solo las que usaron
+  // uno). Va en su propia consulta, igual que las marcas de devolución: si
+  // falla, el Historial sigue completo y solo se pierde esa línea (y avisa).
+  const cuponPorVenta = new Map<string, number>();
+  let errorMarcasCupon: string | null = null;
+  if (ventas.length > 0) {
+    const { data: cuponesData, error: errorCupones } = await supabase
+      .from("ventas")
+      .select("id, cupon_monto")
+      .eq("empresa_id", empresaId)
+      .gt("cupon_monto", 0)
+      .in(
+        "id",
+        ventas.map((venta) => venta.id),
+      );
+
+    if (errorCupones) {
+      errorMarcasCupon = errorCupones.message;
+    } else {
+      for (const fila of (cuponesData ?? []) as { id: string; cupon_monto: number | string }[]) {
+        cuponPorVenta.set(fila.id, Number(fila.cupon_monto));
+      }
+    }
+  }
+
   const paramsCsv = parametrosDelFiltro(filtro).toString();
   const enlaceCsv = paramsCsv ? `/ventas/exportar?${paramsCsv}` : "/ventas/exportar";
 
@@ -380,6 +405,12 @@ export default async function VentasPage({
           ventas está completa, pero no se ven las marcas.
         </p>
       )}
+      {errorMarcasCupon && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
+          No se pudo revisar qué ventas usaron un cupón ({errorMarcasCupon}). La lista de ventas
+          está completa, pero no se ve el cupón de cada una.
+        </p>
+      )}
 
       {ventas.length === 0 ? (
         <p className="text-gray-400">
@@ -467,6 +498,13 @@ export default async function VentasPage({
                   {venta.metodo_pago && (
                     <p className="text-xs text-gray-400">
                       {etiquetaMetodoPago[venta.metodo_pago] ?? venta.metodo_pago}
+                    </p>
+                  )}
+                  {(cuponPorVenta.get(venta.id) ?? 0) > 0 && (
+                    <p className="text-xs text-green-700">
+                      {Number(venta.monto) > 0
+                        ? `Cupón −${(cuponPorVenta.get(venta.id) ?? 0).toLocaleString("es-CO", { style: "currency", currency: "COP" })}`
+                        : "Pagada con cupón"}
                     </p>
                   )}
                   {facturaValidada && (

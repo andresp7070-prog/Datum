@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ahoraFecha, ahoraHora, instanteDeColombia } from "@/lib/fecha";
+import { ahoraFecha, ahoraHora, formatoDiaCorto, instanteDeColombia } from "@/lib/fecha";
+import { aplicacionDeCupon, type CuponDisponible } from "@/lib/cupones";
 import { sinTildes } from "@/lib/texto";
 import { etiquetaUnidad } from "@/lib/unidades";
 import { EntradaMoneda } from "@/components/campo-moneda";
@@ -13,6 +14,7 @@ import {
   registrarApartado,
   obtenerProgresoFidelidad,
   obtenerDocumentoCliente,
+  obtenerCuponesDelCliente,
   facturarVentaElectronicamente,
 } from "./actions";
 
@@ -22,6 +24,18 @@ const TIPOS_DOCUMENTO = [
 ];
 
 const SEGUNDOS_PARA_DESHACER = 60;
+
+function formatoPesos(valor: number) {
+  return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
+}
+
+// Instante (en milisegundos) en que se acaba el botón "Deshacer" de una venta
+// recién guardada. Vive fuera del componente a propósito: lo llama el botón de
+// guardar (nunca el dibujo de la pantalla), y así la revisión automática de
+// React no lo confunde con una llamada a Date.now() mientras se dibuja.
+function instanteEnQueSeAcabaDeshacer() {
+  return Date.now() + SEGUNDOS_PARA_DESHACER * 1000;
+}
 
 type ItemCatalogo = {
   id: string;
@@ -218,7 +232,20 @@ export function NuevaVentaForm({
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [ultimaVenta, setUltimaVenta] = useState<{ id: string; venceEn: number } | null>(null);
+  // Cupones del cliente confirmado (los que se pueden usar hoy) y el que se eligió
+  // para esta venta. El ref guarda de qué cliente es la lista que se está pidiendo,
+  // para ignorar una respuesta que llegue tarde si mientras tanto se cambió de cliente.
+  const [cuponesCliente, setCuponesCliente] = useState<CuponDisponible[]>([]);
+  const [errorCupones, setErrorCupones] = useState<string | null>(null);
+  const [cuponElegidoId, setCuponElegidoId] = useState<string | null>(null);
+  const clienteDeLosCupones = useRef<string | null>(null);
+
+  const [ultimaVenta, setUltimaVenta] = useState<{
+    id: string;
+    venceEn: number;
+    // Lo que cubrió el cupón y lo que el cliente pagó, si la venta usó uno.
+    cupon: { aplicado: number; pagado: number } | null;
+  } | null>(null);
   const [segundosRestantes, setSegundosRestantes] = useState(0);
   const [deshaciendo, setDeshaciendo] = useState(false);
 
@@ -256,12 +283,42 @@ export function NuevaVentaForm({
   // igual de instantáneo que la búsqueda de producto.
   const sugerenciasCliente = contactoId ? [] : filtrarClientes(contactos, nombre);
 
+  // Pide los cupones que este cliente puede usar hoy. "conservar" es el cupón que
+  // ya estaba elegido (si sigue disponible se mantiene, si no se descarta).
+  function cargarCupones(clienteId: string, conservar: string | null = null) {
+    clienteDeLosCupones.current = clienteId;
+    setErrorCupones(null);
+    obtenerCuponesDelCliente(clienteId)
+      .then((resultado) => {
+        if (clienteDeLosCupones.current !== clienteId) return;
+        setErrorCupones(resultado.error);
+        setCuponesCliente(resultado.cupones);
+        setCuponElegidoId(
+          conservar && resultado.cupones.some((cupon) => cupon.id === conservar) ? conservar : null,
+        );
+      })
+      .catch((err) => {
+        if (clienteDeLosCupones.current !== clienteId) return;
+        setCuponesCliente([]);
+        setCuponElegidoId(null);
+        setErrorCupones(err instanceof Error ? err.message : "No se pudieron cargar los cupones.");
+      });
+  }
+
+  function limpiarCupones() {
+    clienteDeLosCupones.current = null;
+    setCuponesCliente([]);
+    setCuponElegidoId(null);
+    setErrorCupones(null);
+  }
+
   function seleccionarCliente(cliente: ClienteCatalogo) {
     setNombre(cliente.nombre);
     setTelefono(cliente.telefono ?? "");
     setEmail(cliente.email ?? "");
     setContactoId(cliente.id);
     setMostrarSugerencias(false);
+    cargarCupones(cliente.id);
 
     // Si este cliente ya facturó electrónicamente antes, prellena su
     // documento en vez de pedirlo de nuevo — sigue siendo editable por si
@@ -278,6 +335,7 @@ export function NuevaVentaForm({
   function actualizarNombre(valor: string) {
     setNombre(valor);
     setContactoId(null);
+    limpiarCupones();
   }
 
   function agregarLinea() {
@@ -409,6 +467,21 @@ export function NuevaVentaForm({
     return suma + cantidadNum * linea.precioUnitario;
   }, 0);
 
+  // Cupón elegido para esta venta (un apartado nunca lo usa) y cuánto cubre. La
+  // base de datos hace esta misma cuenta al guardar y es la que manda.
+  const cuponElegido =
+    !esApartado && contactoId && cuponElegidoId
+      ? (cuponesCliente.find((cupon) => cupon.id === cuponElegidoId) ?? null)
+      : null;
+  const usoDelCupon = cuponElegido
+    ? aplicacionDeCupon(cuponElegido.saldo, total)
+    : { aplicado: 0, aPagar: total, sobra: 0 };
+  const cuponCubreTodo = cuponElegido !== null && total > 0 && usoDelCupon.aPagar <= 0;
+  // Valores simples (no el objeto del cupón) para usarlos dentro de guardar().
+  const cuponId = cuponElegido?.id ?? null;
+  const cuponAplicado = usoDelCupon.aplicado;
+  const cuponAPagar = usoDelCupon.aPagar;
+
   async function guardar() {
     setError(null);
     setUltimaVenta(null);
@@ -475,7 +548,10 @@ export function NuevaVentaForm({
         setError("El abono inicial no puede ser mayor al precio total.");
         return;
       }
-    } else if (!metodoPago) {
+    } else if (cuponId !== null && !(total > 0)) {
+      setError("No se puede usar un cupón en una venta sin valor.");
+      return;
+    } else if (!metodoPago && !cuponCubreTodo) {
       setError("Selecciona un método de pago.");
       return;
     }
@@ -520,8 +596,10 @@ export function NuevaVentaForm({
         clienteTelefono: telefono.trim(),
         clienteEmail: email.trim(),
         fecha: fechaHora,
-        metodoPago,
+        // Si el cupón cubre toda la compra no hay nada que cobrar: sin método de pago.
+        metodoPago: cuponCubreTodo ? "" : metodoPago,
         puntoVentaId,
+        cuponId,
         items: lineasValidas.flatMap((linea) => {
           if (linea.esGratis) {
             return [
@@ -593,6 +671,9 @@ export function NuevaVentaForm({
       if (resultado.error) {
         setError(resultado.error);
         setGuardando(false);
+        // Si fallaba por el cupón (ya se usó en otro lado, venció…), se vuelve a
+        // pedir su lista para mostrar lo que de verdad queda disponible.
+        if (cuponId && contactoId) cargarCupones(contactoId, cuponId);
         return;
       }
 
@@ -601,7 +682,8 @@ export function NuevaVentaForm({
       if (resultado.ventaId) {
         setUltimaVenta({
           id: resultado.ventaId,
-          venceEn: Date.now() + SEGUNDOS_PARA_DESHACER * 1000,
+          venceEn: instanteEnQueSeAcabaDeshacer(),
+          cupon: cuponId ? { aplicado: cuponAplicado, pagado: cuponAPagar } : null,
         });
 
         // Segundo paso, aparte de guardar la venta de siempre — si esto
@@ -629,6 +711,7 @@ export function NuevaVentaForm({
       setTelefono("");
       setEmail("");
       setContactoId(null);
+      limpiarCupones();
       setFacturarElectronicamente(false);
       setNumeroDocumento("");
       setFecha(ahoraFecha());
@@ -1173,28 +1256,111 @@ export function NuevaVentaForm({
           </div>
         </div>
       ) : (
-        <div className="mt-4 flex items-center justify-between border-t border-gray-200 pt-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-700">
-              Método de pago *
-            </label>
-            <select
-              value={metodoPago}
-              onChange={(e) => setMetodoPago(e.target.value)}
-              className="rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-gray-500 focus:outline-none"
-            >
-              {metodosPago.length === 0 && <option value="">Sin métodos configurados</option>}
-              {metodosPago.map((valor) => (
-                <option key={valor} value={valor}>
-                  {etiquetaMetodoPago[valor] ?? valor}
-                </option>
-              ))}
-            </select>
+        <>
+          {/* Cupón del cliente: solo aparece si ya se confirmó un cliente del CRM y
+              tiene cupones que se pueden usar hoy (o si no se pudieron cargar). */}
+          {contactoId && (cuponesCliente.length > 0 || errorCupones) && (
+            <div className="mt-4 rounded-lg border border-gray-200 p-3">
+              <p className="text-sm font-medium text-gray-900">Cupón del cliente</p>
+              {errorCupones ? (
+                <p className="mt-1 text-xs text-red-600">
+                  No se pudieron cargar los cupones de este cliente: {errorCupones}
+                </p>
+              ) : (
+                <>
+                  <p className="mb-2 text-xs text-gray-400">
+                    Descuenta lo que alcance; lo que sobre queda para otra compra.
+                  </p>
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 text-sm text-gray-700">
+                      <input
+                        type="radio"
+                        name="cupon"
+                        checked={cuponElegidoId === null}
+                        onChange={() => setCuponElegidoId(null)}
+                      />
+                      No usar cupón
+                    </label>
+                    {cuponesCliente.map((cupon) => (
+                      <label key={cupon.id} className="flex items-start gap-2 text-sm text-gray-700">
+                        <input
+                          type="radio"
+                          name="cupon"
+                          className="mt-0.5"
+                          checked={cuponElegidoId === cupon.id}
+                          onChange={() => setCuponElegidoId(cupon.id)}
+                        />
+                        <span>
+                          {cupon.saldo < cupon.monto ? (
+                            <>
+                              Cupón con {formatoPesos(cupon.saldo)} disponibles
+                              <span className="text-gray-400"> (era de {formatoPesos(cupon.monto)})</span>
+                            </>
+                          ) : (
+                            <>Cupón de {formatoPesos(cupon.saldo)}</>
+                          )}
+                          <span className="block text-xs text-gray-400">
+                            {cupon.fechaVencimiento
+                              ? `vence el ${formatoDiaCorto(cupon.fechaVencimiento)}`
+                              : "sin fecha de vencimiento"}
+                            {cupon.ventaOrigen ? ` · devolución de la venta #${cupon.ventaOrigen}` : ""}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  {cuponElegido && usoDelCupon.sobra > 0 && (
+                    <p className="mt-2 text-xs text-gray-500">
+                      Al cupón le quedarán {formatoPesos(usoDelCupon.sobra)} para otra compra.
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          <div className="mt-4 flex items-center justify-between border-t border-gray-200 pt-3">
+            <div>
+              {cuponCubreTodo ? (
+                <p className="text-xs text-gray-500">
+                  El cupón cubre toda la compra: no hay nada que cobrar.
+                </p>
+              ) : (
+                <>
+                  <label className="mb-1 block text-xs font-medium text-gray-700">
+                    Método de pago *
+                  </label>
+                  <select
+                    value={metodoPago}
+                    onChange={(e) => setMetodoPago(e.target.value)}
+                    className="rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-gray-500 focus:outline-none"
+                  >
+                    {metodosPago.length === 0 && <option value="">Sin métodos configurados</option>}
+                    {metodosPago.map((valor) => (
+                      <option key={valor} value={valor}>
+                        {etiquetaMetodoPago[valor] ?? valor}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </div>
+            {cuponElegido ? (
+              <div className="text-right">
+                <p className="text-xs text-gray-500">
+                  Productos {formatoPesos(total)} − cupón {formatoPesos(usoDelCupon.aplicado)}
+                </p>
+                <p className="text-sm font-semibold text-gray-900">
+                  A pagar: {formatoPesos(usoDelCupon.aPagar)}
+                </p>
+              </div>
+            ) : (
+              <p className="text-sm font-semibold text-gray-900">
+                Total: {total.toLocaleString("es-CO", { style: "currency", currency: "COP" })}
+              </p>
+            )}
           </div>
-          <p className="text-sm font-semibold text-gray-900">
-            Total: {total.toLocaleString("es-CO", { style: "currency", currency: "COP" })}
-          </p>
-        </div>
+        </>
       )}
     </section>
   );
@@ -1226,7 +1392,11 @@ export function NuevaVentaForm({
 
       {ultimaVenta && (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-          <span>Venta agregada correctamente.</span>
+          <span>
+            Venta agregada correctamente.
+            {ultimaVenta.cupon &&
+              ` Se usó un cupón de ${formatoPesos(ultimaVenta.cupon.aplicado)}; el cliente pagó ${formatoPesos(ultimaVenta.cupon.pagado)}.`}
+          </span>
           {segundosRestantes > 0 && (
             <button
               type="button"

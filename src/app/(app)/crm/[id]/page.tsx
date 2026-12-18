@@ -10,6 +10,7 @@ import { SeguimientoCalendar } from "./seguimiento";
 import { EliminarContacto } from "./eliminar-contacto";
 import { DetallesLead } from "./detalles-lead";
 import { CuponesCliente, type CuponDeCliente } from "./cupones-cliente";
+import { agruparUsosPorCupon, type UsoDeCupon } from "@/lib/cupones";
 
 const etiquetaTipoInteraccion: Record<string, string> = {
   llamada: "Llamada",
@@ -98,6 +99,7 @@ export default async function FichaClientePage({
     { data: integracion },
     { data: eventos },
     { data: cuponesDelCliente, error: errorCuponesDelCliente },
+    { data: usosDeCupon, error: errorUsosDeCupon },
   ] = await Promise.all([
     crmModo === "leads" && perfil?.empresa_id
       ? supabase.from("crm_responsables").select("id, nombre").eq("empresa_id", perfil.empresa_id).order("nombre")
@@ -149,7 +151,26 @@ export default async function FichaClientePage({
           .eq("contacto_id", id)
           .order("created_at", { ascending: false })
       : Promise.resolve({ data: null, error: null }),
+    // Las ventas de este cliente que usaron un cupón (para mostrar "usado en la venta
+    // #N" y marcar esas compras). Consulta aparte y no fatal, igual que la anterior.
+    crmModo !== "leads"
+      ? supabase
+          .from("ventas")
+          .select("id, numero_venta, fecha, cupon_id, cupon_monto, anulada")
+          .eq("contacto_id", id)
+          .not("cupon_id", "is", null)
+          .order("fecha", { ascending: false })
+      : Promise.resolve({ data: null, error: null }),
   ]);
+
+  const usosDelCupon = (usosDeCupon ?? []) as unknown as UsoDeCupon[];
+  // Cuánto cubrió un cupón en cada compra del historial (ventas anuladas no cuentan).
+  const cuponPorCompra = new Map<string, number>();
+  for (const lista of agruparUsosPorCupon(usosDelCupon).values()) {
+    for (const uso of lista) {
+      cuponPorCompra.set(uso.id, (cuponPorCompra.get(uso.id) ?? 0) + Number(uso.cupon_monto));
+    }
+  }
 
   const googleConectado = Boolean(integracion);
   const eventosCalendar = eventos ?? [];
@@ -322,6 +343,8 @@ export default async function FichaClientePage({
           cupones={(cuponesDelCliente ?? []) as unknown as CuponDeCliente[]}
           error={errorCuponesDelCliente?.message ?? null}
           hoy={ahoraFecha()}
+          usos={usosDelCupon}
+          errorUsos={errorUsosDeCupon?.message ?? null}
         />
       )}
 
@@ -352,22 +375,34 @@ export default async function FichaClientePage({
         <h2 className="mb-4 text-sm font-semibold text-gray-900">Historial de compras</h2>
         {compras && compras.length > 0 ? (
           <ul className="divide-y divide-gray-200">
-            {compras.map((venta) => (
-              <li key={venta.venta_id} className="flex items-center justify-between py-2 text-sm">
-                <span className="text-gray-500">
-                  {formatoFechaHora(venta.fecha)}
-                </span>
-                <span className="text-gray-500">
-                  {venta.items_distintos} ítem(s), {venta.unidades_totales} unidad(es)
-                </span>
-                <span className="font-medium text-gray-900">
-                  {Number(venta.monto).toLocaleString("es-CO", {
-                    style: "currency",
-                    currency: "COP",
-                  })}
-                </span>
-              </li>
-            ))}
+            {compras.map((venta) => {
+              const cuponDeLaCompra = cuponPorCompra.get(venta.venta_id) ?? 0;
+              return (
+                <li key={venta.venta_id} className="flex items-center justify-between py-2 text-sm">
+                  <span className="text-gray-500">
+                    {formatoFechaHora(venta.fecha)}
+                  </span>
+                  <span className="text-gray-500">
+                    {venta.items_distintos} ítem(s), {venta.unidades_totales} unidad(es)
+                  </span>
+                  <span className={`font-medium text-gray-900${cuponDeLaCompra > 0 ? " text-right" : ""}`}>
+                    {Number(venta.monto).toLocaleString("es-CO", {
+                      style: "currency",
+                      currency: "COP",
+                    })}
+                    {cuponDeLaCompra > 0 && (
+                      <span className="block text-xs font-normal text-green-700">
+                        Cupón −
+                        {cuponDeLaCompra.toLocaleString("es-CO", {
+                          style: "currency",
+                          currency: "COP",
+                        })}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="text-sm text-gray-400">Sin compras registradas todavía.</p>

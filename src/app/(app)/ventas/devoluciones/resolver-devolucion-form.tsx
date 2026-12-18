@@ -29,8 +29,9 @@ export function AvisoNotaCredito({
   facturaNumero: string;
   resolucion: "reembolso" | "cambio" | "cupon";
   valorDevuelto: number | null;
-  // La venta se pagó con un cupón: la factura salió por lo que el cliente pagó, así que
-  // la nota acredita esa parte de lo devuelto (no su valor completo).
+  // La venta se pagó con un cupón que fue un DESCUENTO: la factura salió por lo que el
+  // cliente pagó, así que la nota acredita esa parte de lo devuelto (no su valor completo).
+  // Con un cupón de devolución la factura salió completa y la nota también.
   conCupon?: boolean;
 }) {
   if (resolucion === "cambio") {
@@ -61,6 +62,7 @@ export function ResolverDevolucionForm({
   ventaConCupon,
   devolucionTotal,
   valorNotaCredito,
+  notaNeta,
   facturaNumero,
 }: {
   devolucionId: string;
@@ -75,8 +77,11 @@ export function ResolverDevolucionForm({
   // de esa venta pendiente o aceptada).
   devolucionTotal: boolean;
   // Lo que acreditará la nota crédito si la venta tiene factura electrónica: el valor
-  // de lo devuelto, o su parte facturada si la venta se pagó con un cupón.
+  // de lo devuelto, o su parte facturada si la venta se pagó con un cupón que fue un descuento.
   valorNotaCredito: number | null;
+  // true si la nota sale por la parte facturada (un cupón que fue un descuento) y no por el
+  // valor completo de lo devuelto.
+  notaNeta: boolean;
   // Número de la factura electrónica validada de la venta, si la tiene.
   facturaNumero: string | null;
 }) {
@@ -252,7 +257,7 @@ export function ResolverDevolucionForm({
               facturaNumero={facturaNumero}
               resolucion={resolucion}
               valorDevuelto={valorNotaCredito}
-              conCupon={ventaConCupon}
+              conCupon={notaNeta}
             />
           )}
 

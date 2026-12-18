@@ -38,7 +38,8 @@ import {
   formatearErroresFactus,
 } from "@/lib/factus";
 import { lineasDeNotaCredito } from "@/lib/devoluciones";
-import { factorDeCobro, totalDeProductos } from "@/lib/cupones";
+import { factorDeFactura, totalDeProductos } from "@/lib/cupones";
+import { leerCuponDeLaVenta } from "@/lib/cupon-de-venta";
 
 export type NotaCreditoEmitida = {
   numero: string;
@@ -168,11 +169,11 @@ export async function emitirNotaCreditoDeDevolucion(
   const pendiente = (previas ?? []).find((nota) => nota.estado === "pendiente");
 
   // 6. Los datos con los que se arma la nota.
-  const [rEmpresa, rVenta, rLineas, rDevueltos] = await Promise.all([
+  const [rEmpresa, rVenta, rLineas, rDevueltos, rCupon] = await Promise.all([
     supabase.from("empresas").select("responsable_iva").eq("id", empresaId).single(),
     supabase
       .from("ventas")
-      .select("cliente_nombre, contacto_id, cupon_monto")
+      .select("cliente_nombre, contacto_id")
       .eq("id", devolucion.venta_id)
       .eq("empresa_id", empresaId)
       .single(),
@@ -184,9 +185,13 @@ export async function emitirNotaCreditoDeDevolucion(
       .from("devoluciones_items")
       .select("item_id, nombre_libre, cantidad")
       .eq("devolucion_id", devolucionId),
+    // De qué tipo es el cupón con el que se pagó la venta, si usó uno: cambia lo que se
+    // acredita (ver factorDeFactura() en src/lib/cupones.ts).
+    leerCuponDeLaVenta(supabase, devolucion.venta_id),
   ]);
-  const errorLectura = rEmpresa.error ?? rVenta.error ?? rLineas.error ?? rDevueltos.error;
-  if (errorLectura) return falloAlRevisar("leer los datos de la venta", errorLectura.message);
+  const errorLectura = rEmpresa.error?.message ?? rVenta.error?.message ?? rLineas.error?.message ?? rDevueltos.error?.message;
+  if (errorLectura) return falloAlRevisar("leer los datos de la venta", errorLectura);
+  if (rCupon.error) return falloAlRevisar("revisar el cupón de la venta", rCupon.error);
 
   const empresa = rEmpresa.data;
   const venta = rVenta.data;
@@ -245,14 +250,16 @@ export async function emitirNotaCreditoDeDevolucion(
     for (const item of catalogo ?? []) nombrePorItem.set(item.id, item.nombre);
   }
 
-  // La factura salió por lo que el cliente pagó (productos − cupón, si la venta usó
-  // uno), así que la nota acredita lo devuelto con esa misma fracción: nunca más de
-  // lo que se facturó. Sin cupón la fracción es 1 y nada cambia.
+  // La nota acredita lo devuelto con la MISMA fracción con la que salió la factura: nunca
+  // más de lo que se facturó. Si la venta usó un cupón de devolución, la factura salió
+  // completa y la nota también (así vale lo mismo que el cupón nuevo que se le entrega al
+  // cliente); si usó un cupón que es un descuento, salió por lo que el cliente pagó y la
+  // nota igual. Sin cupón la fracción es 1 y nada cambia.
   const { items, monto } = construirItemsFactura(
     lineasNota,
     nombrePorItem,
     empresa.responsable_iva === true,
-    factorDeCobro(totalDeProductos(lineasVenta), venta.cupon_monto),
+    factorDeFactura(totalDeProductos(lineasVenta), rCupon.cupon),
   );
 
   // 7. Las credenciales de Factus de esta empresa (solo con la llave de servicio).

@@ -120,10 +120,11 @@ export function montoPerdidoDelCupon(cupon: {
 //
 // ventas_items guarda los productos a su precio completo (de ahí salen el
 // inventario, el costo y las gráficas), pero el cliente pagó menos: productos −
-// cupón. Cuando hay que facturar "lo que pagó" — la factura electrónica y sus notas
-// crédito — se parte de esa fracción, la MISMA en todos lados para que nunca digan
-// cosas distintas. (Lo que se le devuelve al cliente al devolver una venta pagada con
-// cupón NO usa esta fracción: es un cupón nuevo por el valor completo del producto.)
+// cupón. Esta fracción — (productos − cupón) / productos — solo se usa para facturar
+// un cupón que es un DESCUENTO real (ver factorDeFactura() más abajo): la MISMA en la
+// factura y en sus notas crédito para que nunca digan cosas distintas. (Lo que se le
+// devuelve al cliente al devolver una venta pagada con cupón NO usa esta fracción: es
+// un cupón nuevo por el valor completo del producto.)
 // ---------------------------------------------------------------------------
 
 // Lo que valen los productos de una venta a los precios de la venta (con los
@@ -141,6 +142,50 @@ export function factorDeCobro(totalProductos: number, cuponMonto: number | strin
   const cupon = Number(cuponMonto ?? 0);
   if (!(total > 0) || !(cupon > 0)) return 1;
   return Math.min(1, Math.max(0, (total - cupon) / total));
+}
+
+// ---------------------------------------------------------------------------
+// Cómo entra el cupón de una venta a la FACTURA ELECTRÓNICA (respuesta de Oficina
+// Datum, el equipo de finanzas, 2026-12-18; Andrés: "hay que seguir las indicaciones
+// por temas legales"). Depende de dónde viene el cupón:
+//  · Cupón de una DEVOLUCIÓN (cupones.devolucion_id no nulo): no es un descuento, es
+//    el pago de una deuda que el comercio ya tenía con el cliente (la nota crédito de
+//    la venta original ya la reconoció). La venta se factura COMPLETA — todos los
+//    productos a su precio, con el IVA sobre el valor completo — y el cupón se
+//    declara como un medio de pago más. Facturar neto escondería base gravable. Por
+//    lo mismo una venta pagada POR COMPLETO con un cupón de devolución también se
+//    factura, y su nota crédito sale por el valor completo.
+//  · Cualquier OTRO cupón (p. ej. de una iniciativa, regalado): es un descuento real —
+//    nadie pagó nada antes—, así que se factura por lo que el cliente pagó (factorDeCobro).
+//    Si cubrió toda la compra no se cobró nada y no hay nada que facturar.
+// Según Oficina; las fuentes legales que citan (art. 454 del Estatuto Tributario y el
+// Oficio DIAN 906484/2021) no las verifiqué yo.
+// ---------------------------------------------------------------------------
+export type CuponEnFactura = {
+  // Cuánto cubrió el cupón en la venta (ventas.cupon_monto).
+  monto: number;
+  // true si el cupón salió de una devolución (cupones.devolucion_id no nulo).
+  esDeDevolucion: boolean;
+} | null;
+
+// La fracción del precio de cada línea con la que sale la factura (y sus notas crédito):
+// 1 (completa) si no hubo cupón o si el cupón es de una devolución; (productos − cupón) /
+// productos si el cupón es un descuento.
+export function factorDeFactura(totalProductos: number, cupon: CuponEnFactura): number {
+  if (!cupon || !(cupon.monto > 0) || cupon.esDeDevolucion) return 1;
+  return factorDeCobro(totalProductos, cupon.monto);
+}
+
+// Cuánto del pago de la factura se declara con el cupón como medio de pago — solo los
+// cupones de devolución; un cupón que es un descuento ya va dentro de los precios.
+export function cuponComoMedioDePago(cupon: CuponEnFactura): number {
+  return cupon && cupon.monto > 0 && cupon.esDeDevolucion ? cupon.monto : 0;
+}
+
+// ¿Hay algo que facturar? Solo deja de haberlo si un cupón que es un descuento cubrió
+// toda la compra (no se cobró nada).
+export function hayQueFacturar(totalProductos: number, cupon: CuponEnFactura): boolean {
+  return factorDeFactura(totalProductos, cupon) > 0;
 }
 
 // Un cupón del cliente que se puede usar HOY en una venta (activo, sin vencer y con

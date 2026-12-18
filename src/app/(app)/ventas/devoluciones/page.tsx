@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
-import { factorDeCobro, totalDeProductos } from "@/lib/cupones";
+import { factorDeFactura, totalDeProductos, type CuponEnFactura } from "@/lib/cupones";
 import { esDevolucionTotal } from "@/lib/devoluciones";
 import { VentasTabs } from "../ventas-tabs";
 import { ResolverDevolucionForm } from "./resolver-devolucion-form";
@@ -143,10 +143,10 @@ export default async function DevolucionesPage() {
       .select("devolucion_id, numero_factus, link_publico, link_qr, created_at")
       .eq("estado", "validada")
       .order("created_at", { ascending: false }),
-    // Las ventas que se pagaron con un cupón, y cuánto cubrió el cupón.
+    // Las ventas que se pagaron con un cupón, cuánto cubrió el cupón y cuál fue.
     supabase
       .from("ventas")
-      .select("id, cupon_monto")
+      .select("id, cupon_monto, cupon_id")
       .eq("empresa_id", perfil.empresa_id)
       .gt("cupon_monto", 0),
   ]);
@@ -172,13 +172,38 @@ export default async function DevolucionesPage() {
     if (!notaPorDevolucion.has(nota.devolucion_id)) notaPorDevolucion.set(nota.devolucion_id, nota);
   }
 
-  // Cuánto cubrió un cupón en cada venta que se pagó con uno. Una venta así no se
-  // reembolsa en dinero. Si la consulta falló, la lista sigue completa y solo se avisa
-  // (al aceptar, Datum vuelve a revisarlo).
-  const cuponPorVenta = new Map<string, number>(
-    ((ventasConCupon.data ?? []) as { id: string; cupon_monto: number | string }[]).map((venta) => [
+  // Cuánto cubrió un cupón en cada venta que se pagó con uno, y de qué tipo es el cupón
+  // (de una devolución o no — cambia lo que acredita la nota crédito, ver factorDeFactura()
+  // en src/lib/cupones.ts). Una venta así solo se reembolsa en dinero si se devuelve
+  // completa. Si la consulta de las ventas falló, la lista sigue completa y solo se avisa
+  // (al aceptar, Datum vuelve a revisarlo). El tipo va en OTRA consulta, también no fatal:
+  // si falla se supone que el cupón es de una devolución (hoy son los únicos que existen) y
+  // se avisa.
+  const filasConCupon = (ventasConCupon.data ?? []) as {
+    id: string;
+    cupon_monto: number | string;
+    cupon_id: string | null;
+  }[];
+  const idsDeCupones = [
+    ...new Set(filasConCupon.map((venta) => venta.cupon_id).filter((id): id is string => Boolean(id))),
+  ];
+  const tiposDeCupon =
+    idsDeCupones.length > 0
+      ? await supabase.from("cupones").select("id, devolucion_id").in("id", idsDeCupones)
+      : { data: [] as { id: string; devolucion_id: string | null }[], error: null };
+  const cuponEsDeDevolucion = new Map(
+    ((tiposDeCupon.data ?? []) as { id: string; devolucion_id: string | null }[]).map((cupon) => [
+      cupon.id,
+      Boolean(cupon.devolucion_id),
+    ]),
+  );
+  const cuponPorVenta = new Map<string, NonNullable<CuponEnFactura>>(
+    filasConCupon.map((venta) => [
       venta.id,
-      Number(venta.cupon_monto),
+      {
+        monto: Number(venta.cupon_monto),
+        esDeDevolucion: venta.cupon_id ? (cuponEsDeDevolucion.get(venta.cupon_id) ?? true) : true,
+      },
     ]),
   );
 
@@ -222,6 +247,14 @@ export default async function DevolucionesPage() {
         </p>
       )}
 
+      {tiposDeCupon.error && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
+          No se pudo revisar de qué tipo son los cupones de las ventas ({tiposDeCupon.error.message}).
+          La lista de devoluciones está completa; en las pendientes se supone que el cupón es de una
+          devolución, y Datum lo vuelve a revisar al emitir la nota crédito.
+        </p>
+      )}
+
       {devoluciones.length === 0 ? (
         <p className="text-gray-400">Todavía no hay devoluciones registradas.</p>
       ) : (
@@ -245,8 +278,9 @@ export default async function DevolucionesPage() {
             // Si la venta se pagó con un cupón: solo se reembolsa en dinero si esta
             // devolución es la venta completa (todas sus unidades y ninguna otra devolución
             // de esa venta pendiente o aceptada), y la nota crédito (si hay factura)
-            // acredita lo que se facturó, que es lo que el cliente pagó.
-            const cuponEnVenta = cuponPorVenta.get(devolucion.venta_id) ?? 0;
+            // acredita lo que se facturó: completo si el cupón es de una devolución, o lo que
+            // el cliente pagó si el cupón fue un descuento.
+            const cuponEnVenta = cuponPorVenta.get(devolucion.venta_id) ?? null;
             const devolucionTotal = esDevolucionTotal(
               lineasVenta,
               devolucion.devoluciones_items,
@@ -258,9 +292,10 @@ export default async function DevolucionesPage() {
               ),
             );
             const valorNotaCredito =
-              valorDevuelto !== null && cuponEnVenta > 0
-                ? valorDevuelto * factorDeCobro(totalDeProductos(lineasVenta), cuponEnVenta)
-                : valorDevuelto;
+              valorDevuelto !== null
+                ? valorDevuelto * factorDeFactura(totalDeProductos(lineasVenta), cuponEnVenta)
+                : null;
+            const notaNeta = cuponEnVenta !== null && !cuponEnVenta.esDeDevolucion;
 
             // La factura electrónica de la venta (la validada más reciente) y la
             // nota crédito que Datum emitió por esta devolución, si ya la emitió.
@@ -387,9 +422,10 @@ export default async function DevolucionesPage() {
                       tieneCliente={devolucion.contacto_id !== null}
                       catalogo={catalogo ?? []}
                       valorDevuelto={valorDevuelto}
-                      ventaConCupon={cuponEnVenta > 0}
+                      ventaConCupon={cuponEnVenta !== null}
                       devolucionTotal={devolucionTotal}
                       valorNotaCredito={valorNotaCredito}
+                      notaNeta={notaNeta}
                       facturaNumero={facturaElectronica?.numero_factus ?? null}
                     />
                   </>

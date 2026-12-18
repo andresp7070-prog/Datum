@@ -4,15 +4,19 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ahoraFecha } from "@/lib/fecha";
 import {
+  cuponComoMedioDePago,
   estadoCupon,
-  factorDeCobro,
+  factorDeFactura,
+  hayQueFacturar,
   saldoDelCupon,
   totalDeProductos,
   type CuponDisponible,
   type EstadoGuardadoDelCupon,
 } from "@/lib/cupones";
+import { leerCuponDeLaVenta } from "@/lib/cupon-de-venta";
 import {
   crearYValidarFacturaFactus,
+  detallesDePagoFactura,
   enviarFacturaPorCorreo,
   construirItemsFactura,
   formatearErroresFactus,
@@ -309,7 +313,7 @@ export async function facturarVentaElectronicamente(
       .single(),
     supabase
       .from("ventas")
-      .select("numero_venta, monto, cliente_nombre, contacto_id, cupon_monto")
+      .select("numero_venta, monto, cliente_nombre, contacto_id")
       .eq("id", ventaId)
       .eq("empresa_id", perfil.empresa_id)
       .single(),
@@ -340,17 +344,30 @@ export async function facturarVentaElectronicamente(
     return { ok: false, error: "La venta no tiene productos para facturar." };
   }
 
-  // Se factura lo que el cliente pagó, no el valor completo de los productos (pedido
-  // de Andrés, 2026-12-18): si la venta usó un cupón, cada línea sale por la parte
-  // que de verdad se cobró. Una venta que el cupón cubrió por completo no cobró nada,
-  // así que no hay nada que facturar. Va ANTES de crear cualquier registro.
-  const factorDeCobroVenta = factorDeCobro(totalDeProductos(itemsVenta), venta.cupon_monto);
-  if (factorDeCobroVenta <= 0) {
+  // Qué se factura depende del cupón que usó la venta, si usó uno (respuesta de Oficina
+  // Datum, 2026-12-18 — ver factorDeFactura() en src/lib/cupones.ts): un cupón de una
+  // DEVOLUCIÓN no es un descuento sino el pago de una deuda que el comercio ya tenía, así
+  // que la venta se factura COMPLETA y el cupón se declara como un medio de pago más
+  // (también si el cupón la cubrió por completo); cualquier otro cupón es un descuento
+  // real y la venta se factura por lo que el cliente pagó — y si ese cupón cubrió toda la
+  // compra, no se cobró nada y no hay nada que facturar. Sin saber de qué tipo es el
+  // cupón no se puede facturar (cambia lo que se declara ante la DIAN): falla cerrado.
+  // Todo esto va ANTES de crear cualquier registro.
+  const { error: errorCupon, cupon } = await leerCuponDeLaVenta(supabase, ventaId);
+  if (errorCupon) {
     return {
       ok: false,
-      error: "Esta venta se pagó por completo con un cupón: no se cobró nada, así que no hay nada que facturar.",
+      error: `No se pudo revisar el cupón de la venta (${errorCupon}), así que no se generó la factura. Intenta de nuevo.`,
     };
   }
+  const totalProductosVenta = totalDeProductos(itemsVenta);
+  if (!hayQueFacturar(totalProductosVenta, cupon)) {
+    return {
+      ok: false,
+      error: "Esta venta se pagó por completo con un cupón de descuento: no se cobró nada, así que no hay nada que facturar.",
+    };
+  }
+  const factorDeFacturaVenta = factorDeFactura(totalProductosVenta, cupon);
 
   // Los nombres de los productos del catálogo no viven en ventas_items
   // (solo precio/costo quedan congelados ahí) — se resuelven aparte, para
@@ -415,7 +432,7 @@ export async function facturarVentaElectronicamente(
     itemsVenta,
     nombrePorItem,
     responsableIva,
-    factorDeCobroVenta,
+    factorDeFacturaVenta,
   );
 
   // Valores genéricos del catálogo de la DIAN, confirmados contra el
@@ -454,7 +471,9 @@ export async function facturarVentaElectronicamente(
         // persona. El UUID de la venta es, en la práctica, único a nivel
         // global, así que no corre ese riesgo.
         referenceCode: ventaId,
-        paymentDetails: [{ paymentForm: "1", paymentMethodCode: "10", amount: montoFactura }],
+        // Lo que no pagó el cupón de devolución, en efectivo (la simplificación de siempre) y,
+        // si hubo un cupón de devolución, el cupón como un medio de pago más.
+        paymentDetails: detallesDePagoFactura(montoFactura, cuponComoMedioDePago(cupon)),
         customer: {
           identificationDocumentCode: documento.tipoDocumento,
           identification: documento.numeroDocumento,

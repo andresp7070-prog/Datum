@@ -170,6 +170,40 @@ export interface DetallePagoFactura {
   amount: number; // cuánto se paga con este método — permite pagos repartidos entre varios
 }
 
+// Códigos de la forma y del método de pago, tomados de las tablas de referencia de la
+// documentación de Factus (leída 2026-12-18): métodos 10 Efectivo, 42 Consignación, 20
+// Cheque, 47 Transferencia, 71 Bonos, 72 Vales, 49 Tarjeta débito, 48 Tarjeta crédito, 1
+// Medio de pago no definido y ZZZ Otro; formas 1 Pago de contado y 2 Pago a crédito.
+export const FORMA_PAGO_CONTADO = "1";
+export const METODO_PAGO_EFECTIVO = "10";
+// Un cupón de devolución es un VALE que el comercio le entregó al cliente por lo que le
+// debía (ver cuponComoMedioDePago() en src/lib/cupones.ts) — por eso "72 Vales". La
+// documentación de Factus lista también "71 Bonos" y no dice cuál corresponde a un
+// cupón: es una suposición mía, pendiente de que Oficina Datum la confirme, y sin
+// probar contra Factus (la cuenta de pruebas compartida está bloqueada; ver CLAUDE.md).
+export const METODO_PAGO_CUPON = "72";
+
+// Cómo se declara el pago de una factura. Siempre "de contado"; lo que no pagó el cupón
+// se declara en efectivo (la misma simplificación de siempre: el método real de la venta
+// no se manda) y, si hay un cupón de devolución, se agrega el cupón como un medio de
+// pago más. Los montos suman EXACTO el total de la factura (con el IVA que calcula Factus
+// a partir de los mismos ítems). Sin cupón devuelve un solo pago por el total, igual que
+// antes. Un cupón mayor que el total solo cubre el total (nunca queda un pago negativo).
+export function detallesDePagoFactura(montoTotal: number, cuponComoPago = 0): DetallePagoFactura[] {
+  const aCentavos = (valor: number) => Math.round(valor * 100) / 100;
+  const total = aCentavos(montoTotal);
+  const cupon = cuponComoPago > 0 ? Math.min(aCentavos(cuponComoPago), total) : 0;
+  const resto = aCentavos(total - cupon);
+  const pagos: DetallePagoFactura[] = [];
+  if (resto > 0 || cupon === 0) {
+    pagos.push({ paymentForm: FORMA_PAGO_CONTADO, paymentMethodCode: METODO_PAGO_EFECTIVO, amount: resto });
+  }
+  if (cupon > 0) {
+    pagos.push({ paymentForm: FORMA_PAGO_CONTADO, paymentMethodCode: METODO_PAGO_CUPON, amount: cupon });
+  }
+  return pagos;
+}
+
 export interface FacturaFactusInput {
   numberingRangeId: number;
   // Referencia propia de Datum para esta factura (ej. el numero_venta) —
@@ -295,16 +329,17 @@ export async function crearYValidarFacturaFactus(
 // es responsable de IVA, el precio se manda tal cual (nunca tuvo IVA que
 // restar) y el ítem va marcado como excluido.
 //
-// "factorDeCobro" (2026-12-18, pedido de Andrés: "debería facturar solo lo que
-// el cliente pagó, estaríamos inflando valores"): en una venta pagada en parte
-// con un cupón, ventas_items guarda los productos a su precio completo pero el
-// cliente pagó menos (productos − cupón). La factura, su nota crédito y la nota
-// crédito de una devolución salen por lo que pagó, así que el precio de cada
-// línea se multiplica por esa fracción (ver factorDeCobro() en src/lib/cupones.ts)
-// ANTES de quitarle el IVA — la misma fracción en todos los documentos, para que
-// la factura y sus notas siempre cuadren. Sin cupón vale 1 y nada cambia. Se
-// ajusta el precio de cada línea (y no un descuento aparte) porque así no hace
-// falta ningún campo nuevo del lado de Factus.
+// "factorDeCobro" (2026-12-18): en una venta pagada en parte con un cupón, ventas_items
+// guarda los productos a su precio completo pero el cliente pagó menos (productos −
+// cupón). Qué se factura depende del cupón (ver factorDeFactura() en src/lib/cupones.ts,
+// respuesta de Oficina Datum): un cupón de DEVOLUCIÓN se factura completo (factor 1) y el
+// cupón se declara como medio de pago (ver detallesDePagoFactura()); un cupón que es un
+// DESCUENTO se factura por lo que el cliente pagó, así que el precio de cada línea se
+// multiplica por esa fracción ANTES de quitarle el IVA — la misma fracción en todos los
+// documentos (factura, su nota crédito y la nota crédito de una devolución), para que
+// la factura y sus notas siempre cuadren. Sin cupón vale 1 y nada cambia. Se ajusta el
+// precio de cada línea (y no un descuento aparte) porque así no hace falta ningún campo
+// nuevo del lado de Factus.
 const IVA_FACTURA = 0.19;
 
 export function construirItemsFactura(

@@ -13,7 +13,8 @@ import {
   impideAnularVenta,
   type EstadoDevolucion,
 } from "@/lib/devoluciones";
-import { factorDeCobro, totalDeProductos } from "@/lib/cupones";
+import { factorDeFactura, totalDeProductos } from "@/lib/cupones";
+import { leerCuponDeLaVenta } from "@/lib/cupon-de-venta";
 
 // Catálogo de la DIAN para correction_concept_code de notas débito —
 // distinto al de notas crédito, nunca intercambiables (confirmado
@@ -58,7 +59,7 @@ export async function anularFacturaConNotaCredito(
       supabase.from("empresas").select("responsable_iva").eq("id", perfil.empresa_id).single(),
       supabase
         .from("ventas")
-        .select("cliente_nombre, contacto_id, cupon_monto")
+        .select("cliente_nombre, contacto_id")
         .eq("id", ventaId)
         .eq("empresa_id", perfil.empresa_id)
         .single(),
@@ -177,13 +178,23 @@ export async function anularFacturaConNotaCredito(
   }
 
   const responsableIva = empresa.responsable_iva === true;
-  // La factura salió por lo que el cliente pagó (productos − cupón, si la venta usó
-  // uno), así que la nota crédito que la anula usa exactamente los mismos valores.
+  // La nota crédito que anula la factura usa exactamente los mismos valores que la factura:
+  // completos si la venta usó un cupón de devolución (que se declaró como medio de pago), o
+  // por lo que el cliente pagó si el cupón fue un descuento (ver factorDeFactura() en
+  // src/lib/cupones.ts). Sin saber de qué tipo es el cupón no se emite nada: falla
+  // cerrado, ANTES de crear la fila de la nota y de llamar a Factus.
+  const { error: errorCupon, cupon } = await leerCuponDeLaVenta(supabase, ventaId);
+  if (errorCupon) {
+    return {
+      ok: false,
+      error: `No se pudo revisar el cupón de la venta (${errorCupon}), así que no se anuló nada. Intenta de nuevo.`,
+    };
+  }
   const { items, monto } = construirItemsFactura(
     itemsVenta,
     nombrePorItem,
     responsableIva,
-    factorDeCobro(totalDeProductos(itemsVenta), venta.cupon_monto),
+    factorDeFactura(totalDeProductos(itemsVenta), cupon),
   );
 
   // Fila 'pendiente' puesta ANTES de llamar a Factus, mismo criterio que

@@ -482,6 +482,12 @@ export function NuevaVentaForm({
     ? aplicacionDeCupon(cuponElegido.saldo, total, cuponElegido.conservaSaldo)
     : { aplicado: 0, aPagar: total, sobra: 0, perdido: 0 };
   const cuponCubreTodo = cuponElegido !== null && total > 0 && usoDelCupon.aPagar <= 0;
+  // Qué pasa con la factura electrónica (ver factorDeFactura() en src/lib/cupones.ts): un cupón
+  // que es un DESCUENTO y cubre toda la compra no cobra nada, así que no hay nada que facturar;
+  // un cupón de DEVOLUCIÓN (conservaSaldo) no es un descuento sino una deuda que el comercio ya
+  // tenía, y la venta se factura completa — también si el cupón la cubre por completo — con el
+  // cupón declarado como un medio de pago más.
+  const sinNadaQueFacturar = cuponCubreTodo && cuponElegido !== null && !cuponElegido.conservaSaldo;
   // Valores simples (no el objeto del cupón) para usarlos dentro de guardar().
   const cuponId = cuponElegido?.id ?? null;
   const cuponAplicado = usoDelCupon.aplicado;
@@ -539,7 +545,7 @@ export function NuevaVentaForm({
         return;
       }
     }
-    if (facturaElectronicaActiva && facturarElectronicamente && !cuponCubreTodo && !numeroDocumento.trim()) {
+    if (facturaElectronicaActiva && facturarElectronicamente && !sinNadaQueFacturar && !numeroDocumento.trim()) {
       setError("El número de documento del cliente es obligatorio para facturar electrónicamente.");
       return;
     }
@@ -692,16 +698,16 @@ export function NuevaVentaForm({
             ? {
                 aplicado: cuponAplicado,
                 pagado: cuponAPagar,
-                sinFactura: facturaElectronicaActiva && facturarElectronicamente && cuponCubreTodo,
+                sinFactura: facturaElectronicaActiva && facturarElectronicamente && sinNadaQueFacturar,
               }
             : null,
         });
 
         // Segundo paso, aparte de guardar la venta de siempre — si esto
         // falla, la venta ya quedó guardada igual, nunca se revierte por
-        // esto (ver CLAUDE.md). Se factura lo que el cliente pagó: si el cupón
-        // cubrió toda la compra no se cobró nada y no hay nada que facturar.
-        if (facturaElectronicaActiva && facturarElectronicamente && !cuponCubreTodo) {
+        // esto (ver CLAUDE.md). Si un cupón que es un descuento cubrió toda la compra no
+        // se cobró nada y no hay nada que facturar; un cupón de devolución sí se factura.
+        if (facturaElectronicaActiva && facturarElectronicamente && !sinNadaQueFacturar) {
           try {
             const resultadoFactura = await facturarVentaElectronicamente(
               resultado.ventaId,
@@ -821,9 +827,15 @@ export function NuevaVentaForm({
             />
             <span>Facturar electrónicamente (DIAN)</span>
           </label>
-          {facturarElectronicamente && cuponCubreTodo && (
+          {facturarElectronicamente && sinNadaQueFacturar && (
             <p className="mt-2 pl-6 text-xs text-amber-700">
               El cupón cubre toda la compra y no se cobra nada: no se generará factura electrónica.
+            </p>
+          )}
+          {facturarElectronicamente && cuponElegido?.conservaSaldo && (
+            <p className="mt-2 pl-6 text-xs text-gray-500">
+              La factura sale por el valor completo de la compra y el cupón queda declarado como un
+              medio de pago.
             </p>
           )}
           {facturarElectronicamente && (

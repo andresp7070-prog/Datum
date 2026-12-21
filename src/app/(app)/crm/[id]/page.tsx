@@ -12,13 +12,6 @@ import { DetallesLead } from "./detalles-lead";
 import { CuponesCliente, type CuponDeCliente } from "./cupones-cliente";
 import { agruparUsosPorCupon, type UsoDeCupon } from "@/lib/cupones";
 
-const etiquetaTipoInteraccion: Record<string, string> = {
-  llamada: "Llamada",
-  email: "Correo",
-  reunion: "Reunión",
-  otro: "Otro",
-};
-
 export default async function FichaClientePage({
   params,
   searchParams,
@@ -46,7 +39,6 @@ export default async function FichaClientePage({
     { data: calificacionData },
     { data: perfilCompra },
     { data: compras },
-    { data: interacciones },
     { data: cupones },
   ] = await Promise.all([
     supabase
@@ -66,7 +58,6 @@ export default async function FichaClientePage({
     supabase.from("vista_calificacion_clientes").select("calificacion_automatica").eq("contacto_id", id).maybeSingle(),
     supabase.from("vista_perfil_cliente").select("*").eq("contacto_id", id).maybeSingle(),
     supabase.from("vista_resumen_ventas").select("*").eq("contacto_id", id).order("fecha", { ascending: false }),
-    supabase.from("crm_interacciones").select("*").eq("contacto_id", id).order("fecha", { ascending: false }),
     // Solo los activos: es el recuadro "Cupones activos" del CRM de leads. En el
     // CRM de ventas no se usa — su sección "Cupones" pide todos, en la segunda tanda.
     supabase
@@ -422,32 +413,14 @@ export default async function FichaClientePage({
     </>
   );
 
+  // CRM de ventas: sin "Interacciones". Las interacciones (llamadas, correos, reuniones
+  // con un lead) son del CRM de leads; un cliente que compra se ve por sus compras.
   if (crmModo !== "leads") {
     return (
       <div className="max-w-3xl space-y-6">
         {banners}
         {encabezado}
         {datosCliente}
-        <div className="rounded-xl border border-gray-200 p-4">
-          <h2 className="mb-4 text-sm font-semibold text-gray-900">Interacciones</h2>
-          {interacciones && interacciones.length > 0 ? (
-            <ul className="mb-4 divide-y divide-gray-200">
-              {interacciones.map((interaccion) => (
-                <li key={interaccion.id} className="py-2 text-sm">
-                  <p className="text-gray-500">
-                    {formatoDiaCorto(interaccion.fecha)} ·{" "}
-                    {etiquetaTipoInteraccion[interaccion.tipo ?? "otro"] ?? interaccion.tipo}
-                  </p>
-                  <p className="text-gray-900">{interaccion.nota}</p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mb-4 text-sm text-gray-400">Sin interacciones registradas todavía.</p>
-          )}
-
-          <NuevaInteraccionForm contactoId={contacto.id} />
-        </div>
       </div>
     );
   }

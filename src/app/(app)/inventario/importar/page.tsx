@@ -1,22 +1,16 @@
 import { createClient } from "@/lib/supabase/server";
+import { getPerfilActual } from "@/lib/empresa";
 import { redirect } from "next/navigation";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { InventarioTabs } from "../inventario-tabs";
 import { ImportarInventarioForm } from "./importar-form";
 import { ImportarRecetasForm } from "./importar-recetas-form";
 
 export default async function ImportarInventarioPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id, empresas ( tipo_negocio )")
-    .eq("id", user.id)
-    .single();
+  // Perfil y empresa en un solo viaje a la base de datos, compartido con el layout y requerirModulo.
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
   if (!perfil?.empresa_id) {
     return (
@@ -31,11 +25,7 @@ export default async function ImportarInventarioPage() {
   const empresa = perfil.empresas as unknown as { tipo_negocio: string | null } | null;
   const tipoNegocio = empresa?.tipo_negocio ?? null;
 
-  const { puntosVenta, puntoSeleccionado } = await obtenerContextoPunto(
-    supabase,
-    perfil.empresa_id,
-    null,
-  );
+  const { puntosVenta, puntoSeleccionado } = await contextoPuntoDelPerfil(supabase, perfil);
 
   return (
     <div>

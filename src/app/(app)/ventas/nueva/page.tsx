@@ -1,24 +1,18 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { getPerfilActual } from "@/lib/empresa";
 import { calcularDiasRestantes } from "@/lib/inventario";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { ahoraFecha } from "@/lib/fecha";
 import { NuevaVentaForm } from "./nueva-venta-form";
 
 export default async function NuevaVentaPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  // Perfil, empresa y puntos de venta en un solo viaje, compartido con el layout.
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id, punto_venta_id")
-    .eq("id", user.id)
-    .single();
-
-  if (!perfil?.empresa_id) {
+  if (!perfil.empresa_id) {
     return (
       <p className="text-red-600">
         Tu usuario no tiene una empresa asignada. Pídele a un administrador que la configure.
@@ -26,15 +20,29 @@ export default async function NuevaVentaPage() {
     );
   }
 
-  // Ninguna de las dos depende de la otra — ambas solo necesitan perfil.
-  const [{ puntoSeleccionado }, { data: empresa, error: errorEmpresa }] = await Promise.all([
-    obtenerContextoPunto(supabase, perfil.empresa_id, perfil.punto_venta_id),
-    supabase
+  const { puntoSeleccionado } = await contextoPuntoDelPerfil(supabase, perfil);
+
+  // La configuración de la empresa ya viene en el perfil. Solo si no vino completa (la
+  // consulta de respaldo de getPerfilActual no trae los métodos de pago) se pide aparte,
+  // como antes.
+  let empresa:
+    | {
+        metodos_pago_disponibles?: string[] | null;
+        modulos_activos?: string[] | null;
+        permite_apartados?: boolean | null;
+        factura_electronica_activa?: boolean | null;
+      }
+    | null = perfil.empresas;
+  let errorEmpresa: { message: string } | null = null;
+  if (!empresa || empresa.metodos_pago_disponibles === undefined) {
+    const respuesta = await supabase
       .from("empresas")
       .select("metodos_pago_disponibles, modulos_activos, permite_apartados, factura_electronica_activa")
       .eq("id", perfil.empresa_id)
-      .single(),
-  ]);
+      .single();
+    empresa = respuesta.data;
+    errorEmpresa = respuesta.error;
+  }
 
   // Si esta consulta falla (ej. una columna que todavía no existe en esta
   // base de datos), antes quedaba en silencio: "empresa" caía en null y

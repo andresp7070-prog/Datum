@@ -1,8 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { getPerfilActual } from "@/lib/empresa";
 import { calcularDiasRestantes } from "@/lib/inventario";
 import { firmarFotoUrls } from "@/lib/fotos";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { DirectorioInventario } from "./directorio-inventario";
 
 export default async function InventarioPage({
@@ -13,18 +14,10 @@ export default async function InventarioPage({
   const { creado } = await searchParams;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id, punto_venta_id")
-    .eq("id", user.id)
-    .single();
-
-  if (!perfil?.empresa_id) {
+  if (!perfil.empresa_id) {
     return (
       <p className="text-red-600">
         Tu usuario no tiene una empresa asignada. Pídele a un administrador que la configure.
@@ -32,11 +25,9 @@ export default async function InventarioPage({
     );
   }
 
-  // Ninguna depende de la otra — ambas solo necesitan perfil.
-  const [{ puntoSeleccionado }, { data: velocidadData }] = await Promise.all([
-    obtenerContextoPunto(supabase, perfil.empresa_id, perfil.punto_venta_id),
-    supabase.from("vista_velocidad_ventas").select("item_id, unidades_por_dia").eq("empresa_id", perfil.empresa_id),
-  ]);
+  // Los puntos de venta ya vienen en el perfil: no hay que pedirlos. La velocidad de venta
+  // y el catálogo no dependen uno del otro, así que salen juntos.
+  const { puntoSeleccionado } = await contextoPuntoDelPerfil(supabase, perfil);
 
   let itemsQuery = supabase
     .from("inventario_items")
@@ -48,7 +39,10 @@ export default async function InventarioPage({
 
   if (puntoSeleccionado) itemsQuery = itemsQuery.eq("punto_venta_id", puntoSeleccionado);
 
-  const { data: items } = await itemsQuery;
+  const [{ data: velocidadData }, { data: items }] = await Promise.all([
+    supabase.from("vista_velocidad_ventas").select("item_id, unidades_por_dia").eq("empresa_id", perfil.empresa_id),
+    itemsQuery,
+  ]);
 
   const itemIds = (items ?? []).map((item) => item.id);
 

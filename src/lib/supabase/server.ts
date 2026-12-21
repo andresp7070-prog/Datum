@@ -1,10 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { conUsuarioEnMemoria } from "./usuario";
 
 export async function createClient() {
   const cookieStore = await cookies();
 
-  return createServerClient(
+  const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
@@ -24,4 +25,9 @@ export async function createClient() {
       },
     },
   );
+
+  // `auth.getUser()` deja de ir a Supabase en cada llamada: recuerda un minuto que esa
+  // sesión ya se comprobó (ver src/lib/supabase/usuario.ts).
+  conUsuarioEnMemoria(supabase.auth);
+  return supabase;
 }

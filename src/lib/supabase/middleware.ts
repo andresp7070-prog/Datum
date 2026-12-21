@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { conUsuarioEnMemoria } from "./usuario";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -23,6 +24,9 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
+  // Igual que en las pantallas: la sesión se comprueba con Supabase, pero no en cada
+  // petición — solo si pasó más de un minuto desde la última vez (ver usuario.ts).
+  conUsuarioEnMemoria(supabase.auth);
   const {
     data: { user },
   } = await supabase.auth.getUser();

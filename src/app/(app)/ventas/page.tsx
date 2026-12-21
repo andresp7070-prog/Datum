@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { getPerfilActual } from "@/lib/empresa";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import {
   ahoraFecha,
   diaDeColombia,
@@ -100,18 +101,11 @@ export default async function VentasPage({
   } = await searchParams;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  // Perfil, empresa y puntos de venta en un solo viaje, compartido con el layout.
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id, punto_venta_id, empresas ( permite_apartados )")
-    .eq("id", user.id)
-    .single();
-
-  if (!perfil?.empresa_id) {
+  if (!perfil.empresa_id) {
     return (
       <p className="text-red-600">
         Tu usuario no tiene una empresa asignada. Pídele a un administrador que la configure.
@@ -120,16 +114,8 @@ export default async function VentasPage({
   }
   const empresaId: string = perfil.empresa_id;
 
-  const { puntoSeleccionado } = await obtenerContextoPunto(
-    supabase,
-    empresaId,
-    perfil.punto_venta_id,
-  );
-
-  // La relación empresa_id -> empresas.id es uno-a-uno; Supabase la tipa como
-  // arreglo por falta de tipos generados, pero en tiempo de ejecución es un objeto.
-  const empresa = perfil.empresas as unknown as { permite_apartados: boolean } | null;
-  const permiteApartados = Boolean(empresa?.permite_apartados);
+  const { puntoSeleccionado } = await contextoPuntoDelPerfil(supabase, perfil);
+  const permiteApartados = Boolean(perfil.empresas?.permite_apartados);
 
   const hoy = ahoraFecha();
 
@@ -170,20 +156,27 @@ export default async function VentasPage({
   // la página 3, "Ventas de hoy" seguiría siendo la de hoy.
   const inicioVentanaHoy = inicioDelDia(sumarDias(hoy, -30));
 
-  const [{ data, error: errorVentas, count }, ligeras] = await Promise.all([
-    consultaLista.range(primeraFila, primeraFila + VENTAS_POR_PAGINA - 1),
-    leerTodas<VentaLigera>((desde, hasta) => {
-      let consulta = supabase
-        .from("ventas")
-        .select("fecha, monto, anulada")
-        .eq("empresa_id", empresaId)
-        .gte("fecha", inicioVentanaHoy)
-        .order("fecha", { ascending: false })
-        .order("id", { ascending: false });
-      if (puntoSeleccionado) consulta = consulta.eq("punto_venta_id", puntoSeleccionado);
-      return consulta.range(desde, hasta);
-    }),
-  ]);
+  // Las tarjetas arrancan YA y siguen en segundo plano mientras llega la lista: las marcas de
+  // abajo solo necesitan la lista, así que no tienen por qué esperar a las tarjetas.
+  const ligerasPromesa = leerTodas<VentaLigera>((desde, hasta) => {
+    let consulta = supabase
+      .from("ventas")
+      .select("fecha, monto, anulada")
+      .eq("empresa_id", empresaId)
+      .gte("fecha", inicioVentanaHoy)
+      .order("fecha", { ascending: false })
+      .order("id", { ascending: false });
+    if (puntoSeleccionado) consulta = consulta.eq("punto_venta_id", puntoSeleccionado);
+    return consulta.range(desde, hasta);
+  });
+  // Si la pantalla termina antes que las tarjetas (ej. error en la lista), que no quede suelto.
+  ligerasPromesa.catch(() => undefined);
+
+  const {
+    data,
+    error: errorVentas,
+    count,
+  } = await consultaLista.range(primeraFila, primeraFila + VENTAS_POR_PAGINA - 1);
 
   // Antes, un error acá (de cualquier tipo) quedaba en silencio: "data"
   // caía en null y la pantalla mostraba "Todavía no hay ventas
@@ -217,20 +210,33 @@ export default async function VentasPage({
   }
   const pagina = Math.min(paginaPedida, totalPaginas);
 
-  // Marca de devolución de cada venta de esta página. Va en una consulta
-  // aparte — y no dentro de la de ventas — a propósito: si esta falla, el
-  // Historial sigue cargando normal, solo sin las marcas (y avisa).
+  // Marca de devolución y cupón de cada venta de esta página. Van en consultas aparte —
+  // y no dentro de la de ventas — a propósito: si una falla, el Historial sigue cargando
+  // normal, solo sin esa marca (y avisa). Las dos solo necesitan los ids de la página, así
+  // que salen juntas (antes iban una detrás de otra).
   const devolucionesPorVenta = new Map<string, DevolucionDeVenta[]>();
   let errorMarcasDevolucion: string | null = null;
+  // Cuánto cubrió un cupón en cada venta de esta página (solo las que usaron uno).
+  const cuponPorVenta = new Map<string, number>();
+  let errorMarcasCupon: string | null = null;
   if (ventas.length > 0) {
-    const { data: devolucionesData, error: errorDevoluciones } = await supabase
-      .from("devoluciones")
-      .select("venta_id, tipo, estado, devoluciones_items ( item_id, nombre_libre, cantidad )")
-      .eq("empresa_id", empresaId)
-      .in(
-        "venta_id",
-        ventas.map((venta) => venta.id),
-      );
+    const idsVentas = ventas.map((venta) => venta.id);
+    const [
+      { data: devolucionesData, error: errorDevoluciones },
+      { data: cuponesData, error: errorCupones },
+    ] = await Promise.all([
+      supabase
+        .from("devoluciones")
+        .select("venta_id, tipo, estado, devoluciones_items ( item_id, nombre_libre, cantidad )")
+        .eq("empresa_id", empresaId)
+        .in("venta_id", idsVentas),
+      supabase
+        .from("ventas")
+        .select("id, cupon_monto")
+        .eq("empresa_id", empresaId)
+        .gt("cupon_monto", 0)
+        .in("id", idsVentas),
+    ]);
 
     if (errorDevoluciones) {
       errorMarcasDevolucion = errorDevoluciones.message;
@@ -244,23 +250,6 @@ export default async function VentasPage({
         devolucionesPorVenta.set(fila.venta_id, lista);
       }
     }
-  }
-
-  // Cuánto cubrió un cupón en cada venta de esta página (solo las que usaron
-  // uno). Va en su propia consulta, igual que las marcas de devolución: si
-  // falla, el Historial sigue completo y solo se pierde esa línea (y avisa).
-  const cuponPorVenta = new Map<string, number>();
-  let errorMarcasCupon: string | null = null;
-  if (ventas.length > 0) {
-    const { data: cuponesData, error: errorCupones } = await supabase
-      .from("ventas")
-      .select("id, cupon_monto")
-      .eq("empresa_id", empresaId)
-      .gt("cupon_monto", 0)
-      .in(
-        "id",
-        ventas.map((venta) => venta.id),
-      );
 
     if (errorCupones) {
       errorMarcasCupon = errorCupones.message;
@@ -270,6 +259,9 @@ export default async function VentasPage({
       }
     }
   }
+
+  // Las tarjetas "de hoy" (empezaron antes de la lista, normalmente ya terminaron).
+  const ligeras = await ligerasPromesa;
 
   const paramsCsv = parametrosDelFiltro(filtro).toString();
   const enlaceCsv = paramsCsv ? `/ventas/exportar?${paramsCsv}` : "/ventas/exportar";

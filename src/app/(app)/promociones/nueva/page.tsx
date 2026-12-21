@@ -1,20 +1,14 @@
 import { createClient } from "@/lib/supabase/server";
+import { getPerfilActual } from "@/lib/empresa";
 import { redirect } from "next/navigation";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { NuevaPromocionForm } from "./nueva-promocion-form";
 
 export default async function NuevaPromocionPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id")
-    .eq("id", user.id)
-    .single();
+  // Perfil y empresa en un solo viaje a la base de datos, compartido con el layout y requerirModulo.
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
   if (!perfil?.empresa_id) {
     return (
@@ -27,7 +21,7 @@ export default async function NuevaPromocionPage() {
   // Ninguna depende de la otra — ambas solo necesitan empresa_id.
   const [{ data: items }, { puntosVenta, puntoSeleccionado }] = await Promise.all([
     supabase.from("inventario_items").select("id, nombre, categoria, punto_venta_id").eq("empresa_id", perfil.empresa_id).order("nombre"),
-    obtenerContextoPunto(supabase, perfil.empresa_id, null),
+    contextoPuntoDelPerfil(supabase, perfil),
   ]);
 
   return (

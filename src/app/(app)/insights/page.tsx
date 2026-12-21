@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import { requerirModulo } from "@/lib/empresa";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { getPerfilActual, requerirModulo } from "@/lib/empresa";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { primeraMayuscula } from "@/lib/texto";
 import { calcularRango, type Periodo } from "@/lib/periodos";
 import {
@@ -299,18 +299,12 @@ async function ContenidoInsights({
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  // Perfil, empresa (módulos, modo del CRM, horario) y puntos de venta en un solo viaje,
+  // compartido con requerirModulo y el layout.
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id, punto_venta_id, empresas ( modulos_activos, crm_modo )")
-    .eq("id", user.id)
-    .single();
-
-  if (!perfil?.empresa_id) {
+  if (!perfil.empresa_id) {
     return (
       <p className="text-red-600">
         Tu usuario no tiene una empresa asignada. Pídele a un administrador que la configure.
@@ -319,13 +313,7 @@ async function ContenidoInsights({
   }
   const empresaId = perfil.empresa_id;
 
-  // La relación empresa_id -> empresas.id es uno-a-uno; Supabase la tipa
-  // como arreglo por falta de tipos generados, pero en tiempo de ejecución
-  // es un objeto (mismo caso que getPerfilActual() en lib/empresa.ts).
-  const empresaInfo = perfil.empresas as unknown as {
-    modulos_activos: string[];
-    crm_modo: string;
-  } | null;
+  const empresaInfo = perfil.empresas;
   const modulosActivos = empresaInfo?.modulos_activos ?? [];
   const crmModo = empresaInfo?.crm_modo ?? "ventas";
   const tieneVentas = modulosActivos.includes("ventas");
@@ -334,41 +322,9 @@ async function ContenidoInsights({
   const tieneNomina = modulosActivos.includes("nomina");
   const sinModulosParaGraficas = !tieneVentas && !tieneInventario && !tieneCrmVentas && !tieneNomina;
 
-  // Ninguna de las tres depende de las otras — todas solo necesitan
-  // empresaId, así que salen juntas en vez de una detrás de otra.
-  // Horario real del negocio: para no mostrar comparaciones ni horas que no
-  // le aplican (festivos si nunca abre esos días, horas fuera de atención).
-  // Sin configurar (null / true por defecto), el comportamiento es
-  // exactamente el de siempre: se asume que aplica todo. El punto de venta
-  // se elige desde el selector de la barra lateral (una sola vez para toda
-  // la sesión), no con un filtro propio de esta página — así queda
-  // consistente con Ventas, Inventario y P y G.
-  const [{ data: empresaHorario }, { puntoSeleccionado: puntoVentaFiltro }, { data: productosData }] =
-    await Promise.all([
-      supabase
-        .from("empresas")
-        .select("hora_apertura, hora_cierre, atiende_festivos, dias_atencion")
-        .eq("id", empresaId)
-        .single(),
-      obtenerContextoPunto(supabase, empresaId, perfil.punto_venta_id),
-      supabase.from("inventario_items").select("id, nombre").eq("empresa_id", empresaId).order("nombre"),
-    ]);
-
-  const horaApertura = empresaHorario?.hora_apertura
-    ? Number(empresaHorario.hora_apertura.slice(0, 2))
-    : null;
-  const horaCierre = empresaHorario?.hora_cierre
-    ? Number(empresaHorario.hora_cierre.slice(0, 2))
-    : null;
-  const atiendeFestivos = empresaHorario?.atiende_festivos ?? true;
-  // Sin configurar (null, el default), se asume que atiende todos los días —
-  // mismo criterio que hora_apertura/hora_cierre sin configurar.
-  const diasAtencion = (empresaHorario?.dias_atencion ?? null) as string[] | null;
-  const diasVisibles = ORDEN_DIAS.filter(
-    (dia) => diasAtencion === null || diasAtencion.includes(DIA_A_CLAVE[dia]),
-  );
-
-  const productos = (productosData ?? []) as { id: string; nombre: string }[];
+  // El punto de venta elegido en la barra lateral se lee del perfil y de una cookie: no hay viaje
+  // a la base de datos (y sí hace falta antes de armar las consultas de abajo).
+  const { puntoSeleccionado: puntoVentaFiltro } = await contextoPuntoDelPerfil(supabase, perfil);
 
   // Ticket medio y promedio de productos vendidos por día — se calculan
   // aparte de las demás gráficas de Ventas, contra vista_resumen_ventas (una
@@ -394,130 +350,197 @@ async function ContenidoInsights({
     return { ticketMedio, promedioProductosPorDia };
   }
 
+  const sinFiltros =
+    !rango && !diaSemanaFiltro && !productoFiltro && !categoriaFiltro && !horaFiltro && !puntoVentaFiltro;
+
+  // Las consultas principales de las gráficas (con o sin filtros) no dependen de las demás consultas
+  // de la página: se lanzan todas juntas, en una sola tanda (abajo), en vez de una ola detrás de otra.
+  async function cargarDatosPrincipales() {
+    let ventasPorDia: FilaVentaDia[] = [];
+    let porMes: FilaMes[] = [];
+    let porProducto: FilaProducto[] = [];
+    let porCategoria: FilaCategoria[] = [];
+    let ventasConHora: { fecha: string; monto: number }[] = [];
+
+    let totalVentasActual = 0;
+    let totalVentasAnterior = 0;
+    let utilidadNetaAnterior = 0;
+    let utilidadAnteriorTotal = 0;
+    let ingresosAnteriorProductos = 0;
+
+    if (sinFiltros) {
+      const [
+        { data: ventasPorDiaData },
+        { data: porMesData },
+        { data: porProductoData },
+        { data: porCategoriaData },
+        { data: ventasHoraData },
+      ] = await Promise.all([
+        supabase
+          .from("vista_ventas_por_dia")
+          .select("dia, dia_semana, es_festivo, numero_ventas, total_vendido")
+          .eq("empresa_id", empresaId),
+        supabase
+          .from("vista_estado_resultados")
+          .select("mes, ingresos_por_ventas, utilidad_neta")
+          .eq("empresa_id", empresaId)
+          .order("mes", { ascending: false }),
+        supabase
+          .from("vista_utilidad_por_producto")
+          .select("item_id, nombre, ingresos, utilidad, margen_porcentaje")
+          .eq("empresa_id", empresaId),
+        supabase.from("vista_utilidad_por_categoria").select("categoria, ingresos").eq("empresa_id", empresaId),
+        supabase.from("ventas").select("fecha, monto").eq("empresa_id", empresaId).eq("anulada", false),
+      ]);
+
+      ventasPorDia = (ventasPorDiaData ?? []) as FilaVentaDia[];
+      porMes = (porMesData ?? []) as FilaMes[];
+      porProducto = (porProductoData ?? []) as FilaProducto[];
+      porCategoria = (porCategoriaData ?? []) as FilaCategoria[];
+      ventasConHora = (ventasHoraData ?? []) as { fecha: string; monto: number }[];
+      totalVentasActual = ventasConHora.reduce((s, v) => s + v.monto, 0);
+      utilidadNetaAnterior = 0;
+    } else {
+      // Con cualquier filtro activo (período, día de la semana o producto) se
+      // recalcula todo desde ventas_items en crudo, porque las vistas no
+      // tienen ni columna de fecha ni de producto para filtrar juntas.
+      const desdeAmplio = rango ? rango.desdeAnterior : "1900-01-01";
+      const hastaAmplio = rango ? rango.hasta : "2999-01-01";
+
+      let query = supabase
+        .from("ventas_items")
+        .select(
+          "cantidad, precio_unitario, costo_unitario, item_id, nombre_libre, inventario_items ( nombre, categoria ), ventas!inner ( fecha, empresa_id, anulada )",
+        )
+        .eq("ventas.empresa_id", empresaId)
+        .eq("ventas.anulada", false)
+        .gte("ventas.fecha", inicioDelDia(desdeAmplio))
+        .lt("ventas.fecha", inicioDelDia(sumarDias(hastaAmplio, 1)));
+
+      if (productoFiltro) query = query.eq("item_id", productoFiltro);
+      if (puntoVentaFiltro) query = query.eq("ventas.punto_venta_id", puntoVentaFiltro);
+
+      const [{ data: filasRawData }, { data: festivosData }] = await Promise.all([
+        query,
+        supabase.from("festivos").select("fecha"),
+      ]);
+
+      const festivosSet = new Set((festivosData ?? []).map((f) => f.fecha as string));
+      let todasLasFilas = aplanarFilas((filasRawData ?? []) as FilaVentaItemRaw[], festivosSet);
+
+      if (diaSemanaFiltro) {
+        todasLasFilas = todasLasFilas.filter((f) => f.diaSemana === diaSemanaFiltro);
+      }
+
+      if (categoriaFiltro) {
+        todasLasFilas = todasLasFilas.filter((f) => (f.categoria ?? "Sin categoría") === categoriaFiltro);
+      }
+
+      if (horaFiltro) {
+        const horaNum = Number(horaFiltro);
+        todasLasFilas = todasLasFilas.filter((f) => f.hora === horaNum);
+      }
+
+      const filasActual = rango
+        ? todasLasFilas.filter((f) => f.diaStr >= rango.desde && f.diaStr <= rango.hasta)
+        : todasLasFilas;
+      const filasAnterior = rango ? todasLasFilas.filter((f) => f.diaStr < rango.desde) : [];
+
+      const derivadoActual = derivarDesdeUnificadas(filasActual);
+      const derivadoAnterior = derivarDesdeUnificadas(filasAnterior);
+
+      ventasPorDia = derivadoActual.ventasPorDia;
+      porMes = derivadoActual.porMes;
+      porProducto = derivadoActual.porProducto;
+      porCategoria = derivadoActual.porCategoria;
+      ventasConHora = derivadoActual.ventasConHora;
+
+      totalVentasActual = filasActual.reduce((s, f) => s + f.ingresos, 0);
+      totalVentasAnterior = filasAnterior.reduce((s, f) => s + f.ingresos, 0);
+      utilidadNetaAnterior = derivadoAnterior.porMes.reduce((s, f) => s + f.utilidad_neta, 0);
+      utilidadAnteriorTotal = derivadoAnterior.porProducto.reduce((s, p) => s + p.utilidad, 0);
+      ingresosAnteriorProductos = derivadoAnterior.porProducto.reduce((s, p) => s + p.ingresos, 0);
+    }
+
+    return {
+      ventasPorDia,
+      porMes,
+      porProducto,
+      porCategoria,
+      ventasConHora,
+      totalVentasActual,
+      totalVentasAnterior,
+      utilidadNetaAnterior,
+      utilidadAnteriorTotal,
+      ingresosAnteriorProductos,
+    };
+  }
+
+  // UNA sola tanda: el horario (solo si no vino en el perfil), el catálogo de productos, el ticket
+  // medio y los datos principales de las gráficas — ninguna depende de otra (antes eran tres olas
+  // seguidas). Horario real del negocio: para no mostrar comparaciones ni horas que no le aplican
+  // (festivos si nunca abre esos días, horas fuera de atención). Sin configurar (null / true por
+  // defecto), el comportamiento es exactamente el de siempre: se asume que aplica todo. El punto de
+  // venta se elige desde el selector de la barra lateral (una sola vez para toda la sesión), no con
+  // un filtro propio de esta página — así queda consistente con Ventas, Inventario y P y G.
+  const [{ data: empresaHorario }, { data: productosData }, resumenesVentas, principales] = await Promise.all([
+    empresaInfo && empresaInfo.hora_apertura !== undefined
+      ? Promise.resolve({ data: empresaInfo })
+      : supabase
+          .from("empresas")
+          .select("hora_apertura, hora_cierre, atiende_festivos, dias_atencion")
+          .eq("id", empresaId)
+          .single(),
+    supabase.from("inventario_items").select("id, nombre").eq("empresa_id", empresaId).order("nombre"),
+    tieneVentas
+      ? Promise.all([
+          calcularResumenVentas(rango?.desde ?? null, rango?.hasta ?? null),
+          rango
+            ? calcularResumenVentas(rango.desdeAnterior, rango.hastaAnterior)
+            : Promise.resolve({ ticketMedio: 0, promedioProductosPorDia: 0 }),
+        ])
+      : Promise.resolve(null),
+    cargarDatosPrincipales(),
+  ]);
+  const {
+    ventasPorDia,
+    porMes,
+    porProducto,
+    porCategoria,
+    ventasConHora,
+    totalVentasActual,
+    totalVentasAnterior,
+    utilidadNetaAnterior,
+    utilidadAnteriorTotal,
+    ingresosAnteriorProductos,
+  } = principales;
+
+  const horaApertura = empresaHorario?.hora_apertura
+    ? Number(empresaHorario.hora_apertura.slice(0, 2))
+    : null;
+  const horaCierre = empresaHorario?.hora_cierre
+    ? Number(empresaHorario.hora_cierre.slice(0, 2))
+    : null;
+  const atiendeFestivos = empresaHorario?.atiende_festivos ?? true;
+  // Sin configurar (null, el default), se asume que atiende todos los días —
+  // mismo criterio que hora_apertura/hora_cierre sin configurar.
+  const diasAtencion = (empresaHorario?.dias_atencion ?? null) as string[] | null;
+  const diasVisibles = ORDEN_DIAS.filter(
+    (dia) => diasAtencion === null || diasAtencion.includes(DIA_A_CLAVE[dia]),
+  );
+
+  const productos = (productosData ?? []) as { id: string; nombre: string }[];
+
   let ticketMedio = 0;
   let promedioProductosPorDia = 0;
   let ticketMedioAnterior = 0;
   let promedioProductosPorDiaAnterior = 0;
-  if (tieneVentas) {
-    const [actualResumen, anteriorResumen] = await Promise.all([
-      calcularResumenVentas(rango?.desde ?? null, rango?.hasta ?? null),
-      rango
-        ? calcularResumenVentas(rango.desdeAnterior, rango.hastaAnterior)
-        : Promise.resolve({ ticketMedio: 0, promedioProductosPorDia: 0 }),
-    ]);
+  if (resumenesVentas) {
+    const [actualResumen, anteriorResumen] = resumenesVentas;
     ticketMedio = actualResumen.ticketMedio;
     promedioProductosPorDia = actualResumen.promedioProductosPorDia;
     ticketMedioAnterior = anteriorResumen.ticketMedio;
     promedioProductosPorDiaAnterior = anteriorResumen.promedioProductosPorDia;
-  }
-
-  const sinFiltros =
-    !rango && !diaSemanaFiltro && !productoFiltro && !categoriaFiltro && !horaFiltro && !puntoVentaFiltro;
-
-  let ventasPorDia: FilaVentaDia[];
-  let porMes: FilaMes[];
-  let porProducto: FilaProducto[];
-  let porCategoria: FilaCategoria[];
-  let ventasConHora: { fecha: string; monto: number }[];
-
-  let totalVentasActual = 0;
-  let totalVentasAnterior = 0;
-  let utilidadNetaAnterior = 0;
-  let utilidadAnteriorTotal = 0;
-  let ingresosAnteriorProductos = 0;
-
-  if (sinFiltros) {
-    const [
-      { data: ventasPorDiaData },
-      { data: porMesData },
-      { data: porProductoData },
-      { data: porCategoriaData },
-      { data: ventasHoraData },
-    ] = await Promise.all([
-      supabase
-        .from("vista_ventas_por_dia")
-        .select("dia, dia_semana, es_festivo, numero_ventas, total_vendido")
-        .eq("empresa_id", empresaId),
-      supabase
-        .from("vista_estado_resultados")
-        .select("mes, ingresos_por_ventas, utilidad_neta")
-        .eq("empresa_id", empresaId)
-        .order("mes", { ascending: false }),
-      supabase
-        .from("vista_utilidad_por_producto")
-        .select("item_id, nombre, ingresos, utilidad, margen_porcentaje")
-        .eq("empresa_id", empresaId),
-      supabase.from("vista_utilidad_por_categoria").select("categoria, ingresos").eq("empresa_id", empresaId),
-      supabase.from("ventas").select("fecha, monto").eq("empresa_id", empresaId).eq("anulada", false),
-    ]);
-
-    ventasPorDia = (ventasPorDiaData ?? []) as FilaVentaDia[];
-    porMes = (porMesData ?? []) as FilaMes[];
-    porProducto = (porProductoData ?? []) as FilaProducto[];
-    porCategoria = (porCategoriaData ?? []) as FilaCategoria[];
-    ventasConHora = (ventasHoraData ?? []) as { fecha: string; monto: number }[];
-    totalVentasActual = ventasConHora.reduce((s, v) => s + v.monto, 0);
-    utilidadNetaAnterior = 0;
-  } else {
-    // Con cualquier filtro activo (período, día de la semana o producto) se
-    // recalcula todo desde ventas_items en crudo, porque las vistas no
-    // tienen ni columna de fecha ni de producto para filtrar juntas.
-    const desdeAmplio = rango ? rango.desdeAnterior : "1900-01-01";
-    const hastaAmplio = rango ? rango.hasta : "2999-01-01";
-
-    let query = supabase
-      .from("ventas_items")
-      .select(
-        "cantidad, precio_unitario, costo_unitario, item_id, nombre_libre, inventario_items ( nombre, categoria ), ventas!inner ( fecha, empresa_id, anulada )",
-      )
-      .eq("ventas.empresa_id", empresaId)
-      .eq("ventas.anulada", false)
-      .gte("ventas.fecha", inicioDelDia(desdeAmplio))
-      .lt("ventas.fecha", inicioDelDia(sumarDias(hastaAmplio, 1)));
-
-    if (productoFiltro) query = query.eq("item_id", productoFiltro);
-    if (puntoVentaFiltro) query = query.eq("ventas.punto_venta_id", puntoVentaFiltro);
-
-    const [{ data: filasRawData }, { data: festivosData }] = await Promise.all([
-      query,
-      supabase.from("festivos").select("fecha"),
-    ]);
-
-    const festivosSet = new Set((festivosData ?? []).map((f) => f.fecha as string));
-    let todasLasFilas = aplanarFilas((filasRawData ?? []) as FilaVentaItemRaw[], festivosSet);
-
-    if (diaSemanaFiltro) {
-      todasLasFilas = todasLasFilas.filter((f) => f.diaSemana === diaSemanaFiltro);
-    }
-
-    if (categoriaFiltro) {
-      todasLasFilas = todasLasFilas.filter((f) => (f.categoria ?? "Sin categoría") === categoriaFiltro);
-    }
-
-    if (horaFiltro) {
-      const horaNum = Number(horaFiltro);
-      todasLasFilas = todasLasFilas.filter((f) => f.hora === horaNum);
-    }
-
-    const filasActual = rango
-      ? todasLasFilas.filter((f) => f.diaStr >= rango.desde && f.diaStr <= rango.hasta)
-      : todasLasFilas;
-    const filasAnterior = rango ? todasLasFilas.filter((f) => f.diaStr < rango.desde) : [];
-
-    const derivadoActual = derivarDesdeUnificadas(filasActual);
-    const derivadoAnterior = derivarDesdeUnificadas(filasAnterior);
-
-    ventasPorDia = derivadoActual.ventasPorDia;
-    porMes = derivadoActual.porMes;
-    porProducto = derivadoActual.porProducto;
-    porCategoria = derivadoActual.porCategoria;
-    ventasConHora = derivadoActual.ventasConHora;
-
-    totalVentasActual = filasActual.reduce((s, f) => s + f.ingresos, 0);
-    totalVentasAnterior = filasAnterior.reduce((s, f) => s + f.ingresos, 0);
-    utilidadNetaAnterior = derivadoAnterior.porMes.reduce((s, f) => s + f.utilidad_neta, 0);
-    utilidadAnteriorTotal = derivadoAnterior.porProducto.reduce((s, p) => s + p.utilidad, 0);
-    ingresosAnteriorProductos = derivadoAnterior.porProducto.reduce((s, p) => s + p.ingresos, 0);
   }
 
   // ---- Agregados para el resumen general ----

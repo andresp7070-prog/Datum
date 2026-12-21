@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requerirModulo } from "@/lib/empresa";
+import { getPerfilActual, requerirModulo } from "@/lib/empresa";
 import { createClient } from "@/lib/supabase/server";
 import { NuevoClienteForm } from "./nuevo-cliente-form";
 
@@ -7,16 +7,9 @@ export default async function NuevoClientePage() {
   await requerirModulo("crm");
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id")
-    .eq("id", user.id)
-    .single();
+  // Perfil y empresa en un solo viaje a la base de datos, compartido con el layout y requerirModulo.
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
   // Los campos que se piden al crear (generales + los de la primera etapa
   // del embudo) son siempre obligatorios — así cada contacto nace con esa

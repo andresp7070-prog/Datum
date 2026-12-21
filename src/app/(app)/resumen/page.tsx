@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { getPerfilActual, esRolDePlataforma } from "@/lib/empresa";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { primeraMayuscula } from "@/lib/texto";
 import { firmarFotoUrl } from "@/lib/fotos";
 import { calcularDiasRestantes } from "@/lib/inventario";
@@ -17,23 +17,16 @@ function formatoMoneda(valor: number) {
 
 export default async function ResumenPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  // Quién es, su empresa, sus módulos y sus puntos de venta llegan en UN solo viaje a la
+  // base de datos, que además se comparte con el layout (antes eran cuatro seguidos).
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
   // Resumen muestra datos de P y G e inventario — un vendedor solo debe ver Ventas.
-  const perfilActual = await getPerfilActual();
-  if (esRolDePlataforma(perfilActual?.rol)) redirect("/admin");
-  if (perfilActual?.rol_empresa === "vendedor") redirect("/ventas");
+  if (esRolDePlataforma(perfil.rol)) redirect("/admin");
+  if (perfil.rol_empresa === "vendedor") redirect("/ventas");
 
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id, punto_venta_id")
-    .eq("id", user.id)
-    .single();
-
-  if (!perfil?.empresa_id) {
+  if (!perfil.empresa_id) {
     return (
       <p className="text-red-600">
         Tu usuario no tiene una empresa asignada. Pídele a un administrador que la configure.
@@ -41,21 +34,12 @@ export default async function ResumenPage() {
     );
   }
 
-  const { puntoSeleccionado } = await obtenerContextoPunto(
-    supabase,
-    perfil.empresa_id,
-    perfil.punto_venta_id,
-  );
+  const { puntoSeleccionado } = await contextoPuntoDelPerfil(supabase, perfil);
 
   const hoy = ahoraFecha();
   const mesActual = hoy.slice(0, 7);
 
-  const { data: empresaModulos } = await supabase
-    .from("empresas")
-    .select("modulos_activos")
-    .eq("id", perfil.empresa_id)
-    .single();
-  const modulosActivos = (empresaModulos?.modulos_activos ?? []) as string[];
+  const modulosActivos = perfil.empresas?.modulos_activos ?? [];
   const tieneVentas = modulosActivos.includes("ventas");
   const tienePyg = modulosActivos.includes("pyg");
   const tieneInventario = modulosActivos.includes("inventario");

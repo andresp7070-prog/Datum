@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
-import { requerirModulo } from "@/lib/empresa";
+import { getPerfilActual, requerirModulo } from "@/lib/empresa";
 import { ahoraFecha, formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
 import { CambiarEtapa } from "./cambiar-etapa";
 import { NuevaInteraccionForm } from "./nueva-interaccion-form";
@@ -25,27 +25,33 @@ export default async function FichaClientePage({
   const { creado, google_conectado, google_error } = await searchParams;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  // El perfil (con el modo del CRM, los módulos y la empresa) llega en un solo viaje y se
+  // comparte con requerirModulo y el layout.
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
-  // Primera tanda: nada de esto depende de nada más que el usuario o el id
-  // de la ruta, así que salen todas al mismo tiempo en vez de una detrás de
-  // otra — antes eran 7 viajes seguidos a la base de datos, ahora es 1.
+  const empresaInfo = perfil.empresas;
+  const crmModo = empresaInfo?.crm_modo ?? "ventas";
+
+  // Todo sale en una sola tanda: con el perfil ya en mano, ninguna de estas consultas depende
+  // de otra (antes eran dos tandas seguidas, y la segunda esperaba a la primera solo para
+  // enterarse del modo del CRM).
   const [
-    { data: perfil },
     { data: contacto },
     { data: calificacionData },
     { data: perfilCompra },
     { data: compras },
     { data: cupones },
+    { data: responsables },
+    { data: itemsInventario },
+    { data: etapas },
+    { data: camposGenerales },
+    { data: historial },
+    { data: integracion },
+    { data: eventos },
+    { data: cuponesDelCliente, error: errorCuponesDelCliente },
+    { data: usosDeCupon, error: errorUsosDeCupon },
   ] = await Promise.all([
-    supabase
-      .from("perfiles")
-      .select("empresa_id, empresas ( crm_modo, modulos_activos )")
-      .eq("id", user.id)
-      .single(),
     supabase
       .from("crm_contactos")
       .select(
@@ -59,51 +65,25 @@ export default async function FichaClientePage({
     supabase.from("vista_perfil_cliente").select("*").eq("contacto_id", id).maybeSingle(),
     supabase.from("vista_resumen_ventas").select("*").eq("contacto_id", id).order("fecha", { ascending: false }),
     // Solo los activos: es el recuadro "Cupones activos" del CRM de leads. En el
-    // CRM de ventas no se usa — su sección "Cupones" pide todos, en la segunda tanda.
+    // CRM de ventas no se usa — su sección "Cupones" pide todos (más abajo).
     supabase
       .from("cupones")
       .select("id, monto, monto_usado, fecha_vencimiento, estado")
       .eq("contacto_id", id)
       .eq("estado", "activo")
       .order("fecha_vencimiento", { ascending: true, nullsFirst: false }),
-  ]);
-
-  if (!contacto) notFound();
-
-  // La relación empresa_id -> empresas.id es uno-a-uno; Supabase la tipa
-  // como arreglo por falta de tipos generados, pero en tiempo de ejecución
-  // es un objeto (mismo caso que getPerfilActual() en lib/empresa.ts).
-  const empresaInfo = perfil?.empresas as unknown as {
-    crm_modo: string;
-    modulos_activos: string[];
-  } | null;
-  const crmModo = empresaInfo?.crm_modo ?? "ventas";
-
-  // Segunda tanda: depende de crmModo/empresa_id, que ya se conocen apenas
-  // resuelve la primera tanda — también en paralelo entre sí.
-  const [
-    { data: responsables },
-    { data: itemsInventario },
-    { data: etapas },
-    { data: camposGenerales },
-    { data: historial },
-    { data: integracion },
-    { data: eventos },
-    { data: cuponesDelCliente, error: errorCuponesDelCliente },
-    { data: usosDeCupon, error: errorUsosDeCupon },
-  ] = await Promise.all([
-    crmModo === "leads" && perfil?.empresa_id
+    crmModo === "leads" && perfil.empresa_id
       ? supabase.from("crm_responsables").select("id, nombre").eq("empresa_id", perfil.empresa_id).order("nombre")
       : Promise.resolve({ data: [] as { id: string; nombre: string }[] }),
-    crmModo === "leads" && perfil?.empresa_id && empresaInfo?.modulos_activos?.includes("inventario")
+    crmModo === "leads" && perfil.empresa_id && empresaInfo?.modulos_activos?.includes("inventario")
       ? supabase.from("inventario_items").select("id, nombre").eq("empresa_id", perfil.empresa_id).order("nombre")
       : Promise.resolve({ data: null as { id: string; nombre: string }[] | null }),
-    perfil?.empresa_id
+    perfil.empresa_id
       ? supabase.from("crm_etapas").select("id, nombre, orden").eq("empresa_id", perfil.empresa_id).order("orden")
       : Promise.resolve({ data: [] as { id: string; nombre: string; orden: number }[] }),
     // Los campos generales aplican a todo contacto sin importar la etapa —
     // se muestran siempre, junto con los que sí dependen de la etapa.
-    perfil?.empresa_id
+    perfil.empresa_id
       ? supabase
           .from("crm_campos_generales")
           .select("id, nombre, tipo, opciones, requerido")
@@ -121,7 +101,7 @@ export default async function FichaClientePage({
     // 'ventas' ni siquiera se consulta, mismo criterio que "Configurar
     // etapas" y las reglas de inactividad.
     crmModo === "leads"
-      ? supabase.from("integraciones_google").select("perfil_id").eq("perfil_id", user.id).maybeSingle()
+      ? supabase.from("integraciones_google").select("perfil_id").eq("perfil_id", perfil.id).maybeSingle()
       : Promise.resolve({ data: null }),
     crmModo === "leads"
       ? supabase
@@ -133,8 +113,7 @@ export default async function FichaClientePage({
           data: [] as { id: string; fecha: string; nota: string | null; link: string | null; meet_link: string | null }[],
         }),
     // Solo en el CRM de ventas: TODOS los cupones del cliente (no solo los activos)
-    // para su sección "Cupones". El CRM de leads sigue con el recuadro de siempre,
-    // que sale de la consulta de la primera tanda.
+    // para su sección "Cupones". El CRM de leads sigue con el recuadro de siempre.
     crmModo !== "leads"
       ? supabase
           .from("cupones")
@@ -153,6 +132,8 @@ export default async function FichaClientePage({
           .order("fecha", { ascending: false })
       : Promise.resolve({ data: null, error: null }),
   ]);
+
+  if (!contacto) notFound();
 
   const usosDelCupon = (usosDeCupon ?? []) as unknown as UsoDeCupon[];
   // Cuánto cubrió un cupón en cada compra del historial (ventas anuladas no cuentan).

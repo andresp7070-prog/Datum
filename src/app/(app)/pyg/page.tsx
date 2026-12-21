@@ -1,7 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { getPerfilActual } from "@/lib/empresa";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import {
   ahoraFecha,
   inicioDelDia,
@@ -64,18 +65,10 @@ export default async function PygPage({
   const hasta = hastaParam || ultimoDiaDelMes(ahoraFecha());
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id, punto_venta_id")
-    .eq("id", user.id)
-    .single();
-
-  if (!perfil?.empresa_id) {
+  if (!perfil.empresa_id) {
     return (
       <p className="text-red-600">
         Tu usuario no tiene una empresa asignada. Pídele a un administrador que la configure.
@@ -83,11 +76,7 @@ export default async function PygPage({
     );
   }
 
-  const { puntoSeleccionado, puntosVenta } = await obtenerContextoPunto(
-    supabase,
-    perfil.empresa_id,
-    perfil.punto_venta_id,
-  );
+  const { puntoSeleccionado, puntosVenta } = await contextoPuntoDelPerfil(supabase, perfil);
   const empresaUsaPuntos = puntosVenta.length > 0;
 
   // El estado de resultados se calcula directo de las tablas crudas para el

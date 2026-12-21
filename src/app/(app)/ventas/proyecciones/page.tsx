@@ -1,7 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
+import { getPerfilActual } from "@/lib/empresa";
 import { redirect } from "next/navigation";
 import { primeraMayuscula } from "@/lib/texto";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import {
   ahoraFecha,
   diaDeColombia,
@@ -67,16 +68,9 @@ function proyectarPeriodo(mesesDesc: FilaMes[], tamanoMeses: number) {
 
 export default async function ProyeccionesVentasPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id, punto_venta_id, empresas ( permite_apartados )")
-    .eq("id", user.id)
-    .single();
+  // Perfil y empresa en un solo viaje a la base de datos, compartido con el layout y requerirModulo.
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
   if (!perfil?.empresa_id) {
     return (
@@ -90,11 +84,7 @@ export default async function ProyeccionesVentasPage() {
   // arreglo por falta de tipos generados, pero en tiempo de ejecución es un objeto.
   const empresa = perfil.empresas as unknown as { permite_apartados: boolean } | null;
 
-  const { puntoSeleccionado } = await obtenerContextoPunto(
-    supabase,
-    perfil.empresa_id,
-    perfil.punto_venta_id,
-  );
+  const { puntoSeleccionado } = await contextoPuntoDelPerfil(supabase, perfil);
 
   let query = supabase
     .from("vista_estado_resultados")

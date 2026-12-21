@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { requerirModulo } from "@/lib/empresa";
+import { getPerfilActual, requerirModulo } from "@/lib/empresa";
 import { NominaTabs } from "./nomina-tabs";
 
 // numeric de Postgres llega como texto vía Supabase (para no perder precisión
@@ -15,18 +15,10 @@ export default async function NominaPage() {
   await requerirModulo("nomina");
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id")
-    .eq("id", user.id)
-    .single();
-
-  if (!perfil?.empresa_id) {
+  if (!perfil.empresa_id) {
     return (
       <p className="text-red-600">
         Tu usuario no tiene una empresa asignada. Pídele a un administrador que la configure.

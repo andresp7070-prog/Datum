@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getPerfilActual, esRolDePlataforma } from "@/lib/empresa";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { createClient } from "@/lib/supabase/server";
 import { Sidebar } from "./sidebar";
 import { PopupActualizacion } from "./popup-actualizacion";
@@ -59,20 +59,33 @@ export default async function AppLayout({
   if (!esDePlataforma) {
     const supabase = await createClient();
 
+    // La suscripción, los puntos de venta y el aviso de actualización no dependen
+    // uno de otro: salen los tres al mismo tiempo (antes eran tres viajes seguidos
+    // a la base de datos, y la pantalla no aparecía hasta que terminaba el último).
+    const [{ data: suscripcion }, contexto, { data: ultimaActualizacion }] = await Promise.all([
+      supabase
+        .from("suscripciones")
+        .select("fecha_fin_prueba")
+        .eq("empresa_id", perfil.empresa_id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      // Los puntos de venta ya vienen dentro de la consulta del perfil: sin viaje extra.
+      perfil.empresa_id ? contextoPuntoDelPerfil(supabase, perfil) : Promise.resolve(null),
+      supabase
+        .from("actualizaciones")
+        .select("id, titulo, contenido")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
     // Tercer gate (después de cambiar la contraseña y aceptar el
     // contrato): si ya se venció la prueba gratuita y la empresa todavía
     // no tiene ninguna tarjeta guardada en Wompi (ver metodos_pago en
     // schema.sql — ahora puede haber varias, no una sola), no puede
     // seguir usando la plataforma hasta que agregue al menos una — ver
     // CLAUDE.md, sección "Cobros".
-    const { data: suscripcion } = await supabase
-      .from("suscripciones")
-      .select("fecha_fin_prueba")
-      .eq("empresa_id", perfil.empresa_id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
     const pruebaVencida = suscripcion?.fecha_fin_prueba
       ? new Date(suscripcion.fecha_fin_prueba) < new Date()
       : false;
@@ -87,19 +100,11 @@ export default async function AppLayout({
       }
     }
 
-    if (perfil.empresa_id) {
-      const contexto = await obtenerContextoPunto(supabase, perfil.empresa_id, perfil.punto_venta_id);
+    if (contexto) {
       puntosVenta = contexto.puntosVenta;
       puntoSeleccionado = contexto.puntoSeleccionado;
       mostrarSelectorPunto = contexto.mostrarSelector;
     }
-
-    const { data: ultimaActualizacion } = await supabase
-      .from("actualizaciones")
-      .select("id, titulo, contenido")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
 
     if (ultimaActualizacion && ultimaActualizacion.id !== perfil.ultima_actualizacion_vista_id) {
       actualizacionPendiente = ultimaActualizacion;

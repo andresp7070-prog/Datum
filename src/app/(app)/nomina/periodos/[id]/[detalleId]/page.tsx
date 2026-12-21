@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
-import { requerirModulo } from "@/lib/empresa";
+import { getPerfilActual, requerirModulo } from "@/lib/empresa";
 import { DesprendibleImprimir } from "./desprendible-imprimir";
 
 // numeric de Postgres llega como texto vía Supabase (para no perder precisión
@@ -27,16 +27,9 @@ export default async function DesprendiblePage({
   const { id, detalleId } = await params;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id, empresas ( nombre )")
-    .eq("id", user.id)
-    .single();
+  // Perfil y empresa en un solo viaje a la base de datos, compartido con el layout y requerirModulo.
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
   if (!perfil?.empresa_id) {
     return (

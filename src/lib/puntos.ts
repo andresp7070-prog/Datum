@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Perfil } from "@/lib/empresa";
 
 export const COOKIE_PUNTO = "datum_punto_venta";
 
@@ -21,20 +22,10 @@ export type ContextoPunto = {
 // - Empresa sin puntos de venta: sin filtro, sin selector (comportamiento normal de siempre).
 // - Cuenta general con puntos activos: respeta lo que la persona eligió (guardado en cookie),
 //   o "todos" si no ha elegido nada o el valor guardado ya no es válido.
-export async function obtenerContextoPunto(
-  supabase: SupabaseClient,
-  empresaId: string,
+async function decidirContexto(
+  puntosVenta: PuntoVenta[],
   perfilPuntoVentaId: string | null,
 ): Promise<ContextoPunto> {
-  const { data } = await supabase
-    .from("puntos_venta")
-    .select("id, nombre")
-    .eq("empresa_id", empresaId)
-    .eq("activo", true)
-    .order("nombre");
-
-  const puntosVenta = (data ?? []) as PuntoVenta[];
-
   if (perfilPuntoVentaId) {
     return { puntosVenta, puntoSeleccionado: perfilPuntoVentaId, mostrarSelector: false };
   }
@@ -48,4 +39,43 @@ export async function obtenerContextoPunto(
   const valido = valor !== null && puntosVenta.some((p) => p.id === valor);
 
   return { puntosVenta, puntoSeleccionado: valido ? valor : null, mostrarSelector: true };
+}
+
+export async function obtenerContextoPunto(
+  supabase: SupabaseClient,
+  empresaId: string,
+  perfilPuntoVentaId: string | null,
+): Promise<ContextoPunto> {
+  const { data } = await supabase
+    .from("puntos_venta")
+    .select("id, nombre")
+    .eq("empresa_id", empresaId)
+    .eq("activo", true)
+    .order("nombre");
+
+  return decidirContexto((data ?? []) as PuntoVenta[], perfilPuntoVentaId);
+}
+
+// Lo mismo que obtenerContextoPunto(), pero sin viaje a la base de datos: los puntos de
+// venta de la empresa ya vienen dentro de la consulta del perfil (getPerfilActual). Si por
+// alguna razón no vinieron (consulta de respaldo), pide los puntos como siempre.
+export async function contextoPuntoDelPerfil(
+  supabase: SupabaseClient,
+  perfil: Perfil,
+): Promise<ContextoPunto> {
+  if (!perfil.empresa_id) {
+    return { puntosVenta: [], puntoSeleccionado: null, mostrarSelector: false };
+  }
+
+  const embebidos = perfil.empresas?.puntos_venta;
+  if (!embebidos) {
+    return obtenerContextoPunto(supabase, perfil.empresa_id, perfil.punto_venta_id);
+  }
+
+  const puntosVenta = embebidos
+    .filter((punto) => punto.activo)
+    .map(({ id, nombre }) => ({ id, nombre }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+
+  return decidirContexto(puntosVenta, perfil.punto_venta_id);
 }

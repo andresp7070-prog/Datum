@@ -1,7 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { obtenerContextoPunto } from "@/lib/puntos";
+import { getPerfilActual } from "@/lib/empresa";
+import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { ahoraFecha, formatoDiaCorto, formatoFecha } from "@/lib/fecha";
 import { DescargarCsv } from "@/components/descargar-csv";
 import {
@@ -55,18 +56,10 @@ function estadoPromocion(p: Promocion) {
 
 export default async function PromocionesPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const perfil = await getPerfilActual();
+  if (!perfil) redirect("/login");
 
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id")
-    .eq("id", user.id)
-    .single();
-
-  if (!perfil?.empresa_id) {
+  if (!perfil.empresa_id) {
     return (
       <p className="text-red-600">
         Tu usuario no tiene una empresa asignada. Pídele a un administrador que la configure.
@@ -74,11 +67,7 @@ export default async function PromocionesPage() {
     );
   }
 
-  const { puntoSeleccionado, puntosVenta } = await obtenerContextoPunto(
-    supabase,
-    perfil.empresa_id,
-    null,
-  );
+  const { puntoSeleccionado, puntosVenta } = await contextoPuntoDelPerfil(supabase, perfil);
   const nombrePorPunto = new Map(puntosVenta.map((p) => [p.id, p.nombre]));
 
   let query = supabase

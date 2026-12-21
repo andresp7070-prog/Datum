@@ -277,7 +277,7 @@ export default async function DevolucionesPage() {
 
             // Si la venta se pagó con un cupón: solo se reembolsa en dinero si esta
             // devolución es la venta completa (todas sus unidades y ninguna otra devolución
-            // de esa venta pendiente o aceptada), y la nota crédito (si hay factura)
+            // de esa venta pendiente o aceptada) o si es una garantía, y la nota crédito (si hay factura)
             // acredita lo que se facturó: completo si el cupón es de una devolución, o lo que
             // el cliente pagó si el cupón fue un descuento.
             const cuponEnVenta = cuponPorVenta.get(devolucion.venta_id) ?? null;
@@ -424,6 +424,7 @@ export default async function DevolucionesPage() {
                       valorDevuelto={valorDevuelto}
                       ventaConCupon={cuponEnVenta !== null}
                       devolucionTotal={devolucionTotal}
+                      tipo={devolucion.tipo}
                       valorNotaCredito={valorNotaCredito}
                       notaNeta={notaNeta}
                       facturaNumero={facturaElectronica?.numero_factus ?? null}

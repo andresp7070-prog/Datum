@@ -324,15 +324,17 @@ type NotaCreditoDeDevolucion = { numero: string; linkPublico: string; linkQr: st
 // cupón necesita un cliente del CRM, el cambio necesita stock del producto de
 // reemplazo, un reembolso o un cupón no pueden pasar del valor de lo que se devuelve,
 // y si la venta se pagó con un cupón solo se reembolsa en dinero si se devuelve la
-// venta COMPLETA (por partes se entrega como un cupón nuevo o como un cambio de
-// producto — pedido de Andrés, 2026-12-18). Es solo para no registrar algo que se sabe
-// que va a fallar — la función de la base de datos vuelve a revisar sus propias reglas.
+// venta COMPLETA o si es una GARANTÍA (por partes se entrega como un cupón nuevo o
+// como un cambio de producto — pedido de Andrés, 2026-12-18; la excepción de la
+// garantía, 2026-12-21). Es solo para no registrar algo que se sabe que va a fallar —
+// la función de la base de datos vuelve a revisar sus propias reglas.
 async function revisarRespuesta(
   supabase: SupabaseClient,
   empresaId: string,
   input: {
     ventaId: string;
     contactoId: string | null;
+    tipo: "devolucion" | "garantia";
     items: ItemDevolucionInput[];
     respuesta: RespuestaAlCliente;
   },
@@ -377,10 +379,12 @@ async function revisarRespuesta(
   }
 
   // Una venta pagada con un cupón solo se reembolsa en dinero si se devuelve completa
-  // (todas sus unidades, de una vez). Sin saber si la venta usó un cupón, o si esto es
-  // la venta completa, no se puede dejar pasar un reembolso: se falla cerrado, no se
-  // registra nada.
-  if (!esCupon) {
+  // (todas sus unidades, de una vez) o si es una garantía. Sin saber si la venta usó un
+  // cupón, o si esto es la venta completa, no se puede dejar pasar un reembolso: se
+  // falla cerrado, no se registra nada. En una garantía el dinero siempre se puede dar,
+  // así que ni siquiera se lee nada de eso (lo que no sea exactamente "garantia" cuenta
+  // como una devolución normal).
+  if (!esCupon && input.tipo !== "garantia") {
     const { error: errorCupon, cuponMonto } = await leerCuponMontoDeLaVenta(supabase, input.ventaId);
     if (errorCupon) {
       return `No se pudo revisar si la venta se pagó con un cupón (${errorCupon}), así que no se registró nada. Intenta de nuevo.`;
@@ -525,6 +529,7 @@ export async function registrarDevolucion(input: {
     const problemaRespuesta = await revisarRespuesta(supabase, empresaId, {
       ventaId: input.ventaId,
       contactoId: input.contactoId,
+      tipo: input.tipo,
       items: input.items,
       respuesta: input.respuesta,
     });

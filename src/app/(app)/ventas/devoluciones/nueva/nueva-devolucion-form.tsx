@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import { EntradaMoneda } from "@/components/campo-moneda";
 import { ahoraFecha, formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
 import {
+  AVISO_GARANTIA_ELIGE_EL_CLIENTE,
   MENSAJE_VENTA_ANULADA,
   esDevolucionTotal,
   mensajeMontoSobreElTope,
+  puedeReembolsarVentaConCupon,
   topeDeMonto,
   valorDeLoDevuelto,
 } from "@/lib/devoluciones";
@@ -112,12 +114,17 @@ function devuelveTodaLaVenta(
 
 // Una venta pagada con un cupón no se reembolsa en dinero (pedido de Andrés, 2026-12-18):
 // lo que se devuelve se entrega como un cupón nuevo por el valor completo, o como un
-// cambio de producto — salvo que se devuelva la venta COMPLETA, que también se puede
-// devolver en dinero. Por eso el "Reembolso" queda apagado en esas ventas mientras lo
-// marcado no sea toda la venta, y si estaba elegido pasa a "Cupón" (o a "Cambio" si la
-// venta no tiene cliente del CRM).
-function respuestaPermitida(venta: VentaEncontrada, elegida: Respuesta, esTotal: boolean): Respuesta {
-  if (!venta.cupon || elegida !== "reembolso" || esTotal) return elegida;
+// cambio de producto — salvo que se devuelva la venta COMPLETA, o que sea una GARANTÍA
+// (producto defectuoso, 2026-12-21), que también se pueden devolver en dinero. Por eso el
+// "Reembolso" queda apagado en esas ventas mientras no se cumpla ninguna de las dos, y si
+// estaba elegido pasa a "Cupón" (o a "Cambio" si la venta no tiene cliente del CRM).
+function respuestaPermitida(
+  venta: VentaEncontrada,
+  elegida: Respuesta,
+  esTotal: boolean,
+  tipo: "devolucion" | "garantia",
+): Respuesta {
+  if (!venta.cupon || elegida !== "reembolso" || puedeReembolsarVentaConCupon(tipo, esTotal)) return elegida;
   return venta.contactoId ? "cupon" : "cambio";
 }
 
@@ -287,7 +294,7 @@ export function NuevaDevolucionForm({
     }
 
     // Lo mismo que revisa el servidor, para avisar sin esperar su respuesta.
-    const respuestaActiva = respuestaPermitida(venta, respuesta, devuelveTodaLaVenta(venta, selecciones));
+    const respuestaActiva = respuestaPermitida(venta, respuesta, devuelveTodaLaVenta(venta, selecciones), tipo);
     let respuestaCliente: RespuestaAlCliente;
     if (respuestaActiva === "cambio") {
       const cantidad = Number(cantidadCambio) || 0;
@@ -495,9 +502,10 @@ export function NuevaDevolucionForm({
   const hayProductosMarcados = venta.items.some((item) => selecciones[item.ventaItemId]?.seleccionado);
   const puedeCambiar = catalogo.length > 0;
   const esTotal = devuelveTodaLaVenta(venta, selecciones);
-  const respuestaActiva = respuestaPermitida(venta, respuesta, esTotal);
-  // Con un cupón en la venta, el dinero solo se ofrece si se devuelve la venta completa.
-  const reembolsoBloqueado = Boolean(venta.cupon) && !esTotal;
+  const respuestaActiva = respuestaPermitida(venta, respuesta, esTotal, tipo);
+  // Con un cupón en la venta, el dinero solo se ofrece si se devuelve la venta completa
+  // o si es una garantía.
+  const reembolsoBloqueado = Boolean(venta.cupon) && !puedeReembolsarVentaConCupon(tipo, esTotal);
   // Con factura electrónica, reembolsar o dar un cupón emite la nota crédito.
   const emiteNota = Boolean(venta.facturaElectronica) && respuestaActiva !== "cambio";
 
@@ -518,7 +526,8 @@ export function NuevaDevolucionForm({
           </span>{" "}
           Si se devuelve solo una parte, el cliente recibe un cupón nuevo por el valor completo de lo
           que devuelve (o un cambio de producto). Si se devuelve la venta completa, también se puede
-          devolver en dinero. El cupón con el que pagó no se toca.
+          devolver en dinero. El cupón con el que pagó no se toca. Si es una garantía (el producto llegó
+          defectuoso), también se puede devolver en dinero.
         </p>
       )}
       {venta.errorCupon && (
@@ -638,6 +647,11 @@ export function NuevaDevolucionForm({
             Garantía — producto defectuoso
           </label>
         </div>
+        {tipo === "garantia" && (
+          <p className="mb-4 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
+            {AVISO_GARANTIA_ELIGE_EL_CLIENTE}
+          </p>
+        )}
         <textarea
           value={motivo}
           onChange={(e) => setMotivo(e.target.value)}
@@ -689,12 +703,20 @@ export function NuevaDevolucionForm({
         {reembolsoBloqueado && (
           <p className="mt-1 pl-6 text-xs text-gray-400">
             El reembolso en dinero solo está disponible si se devuelve la venta completa (todos los
-            productos, todas las unidades), porque se pagó con un cupón.
+            productos, todas las unidades), porque se pagó con un cupón. Si es una garantía (producto
+            defectuoso), también se puede devolver en dinero.
           </p>
         )}
         {venta.cupon && esTotal && (
           <p className="mt-1 pl-6 text-xs text-gray-400">
             Se devuelve la venta completa: se puede devolver en dinero o entregar como cupón nuevo.
+          </p>
+        )}
+        {venta.cupon && tipo === "garantia" && !esTotal && (
+          <p className="mt-1 pl-6 text-xs text-gray-400">
+            Es una garantía: aunque la venta se pagó con un cupón, se puede devolver en dinero, como
+            cupón nuevo o como cambio de producto, según lo que elija el cliente. El cupón con el que
+            se pagó no se toca.
           </p>
         )}
         {!venta.contactoId && (

@@ -288,9 +288,27 @@ export function mensajeMontoSobreElTope(tope: number): string {
 // que antes se haya devuelto nada de ella) también se puede devolver en dinero:
 // "la devolución total da un cupón nuevo, o dinero" (Andrés, 2026-12-18). Así
 // nadie puede elegir dinero devolviendo la venta por partes.
+//
+// Excepción: una GARANTÍA (el producto llegó defectuoso). Ahí el dinero SIEMPRE se
+// puede dar, aunque la venta se haya pagado con un cupón y se devuelva por partes
+// (aprobado por Andrés, 2026-12-21, tras la respuesta de Oficina Datum: en una
+// garantía legal la elección es del consumidor — Ley 1480 de 2011, art. 11 —, así que
+// no se le puede imponer un cupón si pide su dinero). El tope del monto sigue siendo
+// el valor completo de lo devuelto, igual que en la devolución total.
 // ---------------------------------------------------------------------------
 export const MENSAJE_SIN_REEMBOLSO_CON_CUPON =
-  "Esta venta se pagó con un cupón, así que solo se puede devolver en dinero si se devuelve la venta completa. Lo que se devuelve ahora se entrega como un cupón nuevo por el valor de lo devuelto, o como un cambio de producto.";
+  "Esta venta se pagó con un cupón, así que solo se puede devolver en dinero si se devuelve la venta completa. Lo que se devuelve ahora se entrega como un cupón nuevo por el valor de lo devuelto, o como un cambio de producto. Si el producto llegó defectuoso, regístralo como garantía: ahí el cliente puede pedir su dinero.";
+
+// ¿Se puede devolver en dinero una venta que se pagó con un cupón? Sí si es una garantía
+// o si se devuelve la venta completa (ver arriba). Las pantallas usan esta misma regla;
+// el servidor la aplica por su cuenta (no confía en lo que muestre la pantalla).
+export function puedeReembolsarVentaConCupon(tipo: TipoDevolucion, esTotal: boolean): boolean {
+  return tipo === "garantia" || esTotal;
+}
+
+// Lo que se le dice a quien registra o acepta una GARANTÍA: quien elige es el cliente.
+export const AVISO_GARANTIA_ELIGE_EL_CLIENTE =
+  "En una garantía, quien elige cómo se resuelve es el cliente. Un cambio o un cupón solo valen si él los acepta: no se le puede imponer un cupón si pide su dinero.";
 
 // ¿Lo que se devuelve es TODA la venta? Sí, solo si (1) no hay ninguna otra
 // devolución o garantía pendiente o aceptada de esa venta, (2) todas las líneas de

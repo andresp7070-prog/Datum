@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { EntradaMoneda } from "@/components/campo-moneda";
 import { ahoraFecha } from "@/lib/fecha";
+import { AVISO_GARANTIA_ELIGE_EL_CLIENTE, puedeReembolsarVentaConCupon } from "@/lib/devoluciones";
 import { resolverDevolucion } from "./actions";
 
 type ItemCatalogo = {
@@ -61,6 +62,7 @@ export function ResolverDevolucionForm({
   valorDevuelto,
   ventaConCupon,
   devolucionTotal,
+  tipo = "devolucion",
   valorNotaCredito,
   notaNeta,
   facturaNumero,
@@ -76,6 +78,10 @@ export function ResolverDevolucionForm({
   // Esta devolución cubre toda la venta (todas sus unidades, y no hay otra devolución
   // de esa venta pendiente o aceptada).
   devolucionTotal: boolean;
+  // Si es una garantía (producto defectuoso): el dinero siempre se puede dar, aunque la venta
+  // se haya pagado con un cupón, y quien elige cómo se resuelve es el cliente (aprobado por
+  // Andrés, 2026-12-21). Sin este dato se trata como una devolución normal.
+  tipo?: "devolucion" | "garantia";
   // Lo que acreditará la nota crédito si la venta tiene factura electrónica: el valor
   // de lo devuelto, o su parte facturada si la venta se pagó con un cupón que fue un descuento.
   valorNotaCredito: number | null;
@@ -170,8 +176,9 @@ export function ResolverDevolucionForm({
 
   // Con factura electrónica, aceptar con reembolso o cupón emite la nota crédito.
   const emiteNota = Boolean(facturaNumero) && resolucion !== "cambio";
-  // Con un cupón en la venta, el dinero solo se ofrece si se devuelve la venta completa.
-  const reembolsoBloqueado = ventaConCupon && !devolucionTotal;
+  // Con un cupón en la venta, el dinero solo se ofrece si se devuelve la venta completa
+  // o si es una garantía.
+  const reembolsoBloqueado = ventaConCupon && !puedeReembolsarVentaConCupon(tipo, devolucionTotal);
 
   if (!decision) {
     return (
@@ -230,11 +237,21 @@ export function ResolverDevolucionForm({
             </label>
           </div>
 
+          {tipo === "garantia" && (
+            <p className="text-xs text-gray-600">{AVISO_GARANTIA_ELIGE_EL_CLIENTE}</p>
+          )}
           {reembolsoBloqueado && (
             <p className="text-xs text-gray-600">
               Esta venta se pagó con un cupón y esta devolución no es la venta completa, así que no se
               reembolsa en dinero: lo que se devuelve se entrega como un cupón nuevo por su valor (o
               como un cambio de producto). El cupón con el que se pagó no se toca.
+            </p>
+          )}
+          {ventaConCupon && tipo === "garantia" && !devolucionTotal && (
+            <p className="text-xs text-gray-600">
+              Es una garantía: aunque la venta se pagó con un cupón, se puede devolver en dinero, como
+              un cupón nuevo o como un cambio de producto, según lo que elija el cliente. El cupón con
+              el que se pagó no se toca.
             </p>
           )}
           {ventaConCupon && devolucionTotal && (

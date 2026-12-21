@@ -7,7 +7,9 @@
 //  - si la venta se pagó con un cupón (ventas.cupon_monto > 0), NO se reembolsa en
 //    dinero: lo que se devuelve se entrega como un cupón nuevo por ese mismo valor, o
 //    como un cambio de producto — salvo que se devuelva la venta COMPLETA, que también
-//    se puede devolver en dinero (pedido de Andrés, 2026-12-18).
+//    se puede devolver en dinero (pedido de Andrés, 2026-12-18), o que la devolución
+//    sea una GARANTÍA (producto defectuoso): ahí el dinero siempre se puede dar
+//    (Andrés, 2026-12-21).
 //
 // Esto NO es una acción de servidor (no lleva "use server"): solo la llaman otras
 // acciones del servidor, con la sesión normal de la persona.
@@ -73,9 +75,9 @@ export async function revisarTopeDeMonto(
   empresaId: string,
   devolucionId: string,
   monto: number | undefined,
-  // Un reembolso necesita un monto mayor a cero, y no se permite si la venta se pagó
-  // con un cupón. Un cupón nuevo también necesita un monto mayor a cero (eso lo
-  // revisa además la función de la base de datos).
+  // Un reembolso necesita un monto mayor a cero, y si la venta se pagó con un cupón solo
+  // se permite en la venta completa o en una garantía. Un cupón nuevo también necesita un
+  // monto mayor a cero (eso lo revisa además la función de la base de datos).
   resolucion: "reembolso" | "cupon" = "reembolso",
 ): Promise<string | null> {
   const noSePudo = (motivo: string) =>
@@ -83,12 +85,17 @@ export async function revisarTopeDeMonto(
 
   const { data: devolucion, error: errorDevolucion } = await supabase
     .from("devoluciones")
-    .select("venta_id")
+    .select("venta_id, tipo")
     .eq("id", devolucionId)
     .eq("empresa_id", empresaId)
     .maybeSingle();
   if (errorDevolucion) return noSePudo(errorDevolucion.message);
   if (!devolucion) return null;
+
+  // En una garantía el dinero siempre se puede dar: no hace falta saber si la venta usó
+  // un cupón (y si esa lectura fallara, no debe frenar la garantía). Para el resto, lo
+  // que no sea exactamente "garantia" se trata como una devolución normal.
+  const esGarantia = devolucion.tipo === "garantia";
 
   const [rLineas, rDevueltos, rCupon] = await Promise.all([
     supabase
@@ -99,14 +106,17 @@ export async function revisarTopeDeMonto(
       .from("devoluciones_items")
       .select("item_id, nombre_libre, cantidad")
       .eq("devolucion_id", devolucionId),
-    leerCuponMontoDeLaVenta(supabase, devolucion.venta_id),
+    esGarantia
+      ? Promise.resolve({ error: null, cuponMonto: 0 })
+      : leerCuponMontoDeLaVenta(supabase, devolucion.venta_id),
   ]);
   const errorLectura = rLineas.error?.message ?? rDevueltos.error?.message ?? rCupon.error;
   if (errorLectura) return noSePudo(errorLectura);
 
   // Sin saber si la venta se pagó con un cupón no se puede dejar pasar un reembolso:
   // el error de lectura de arriba ya frena todo (falla cerrado). Con cupón, el dinero
-  // solo se permite si esta devolución es la venta COMPLETA.
+  // solo se permite si esta devolución es la venta COMPLETA (o una garantía, que ni
+  // siquiera llega acá porque arriba no se lee el cupón).
   if (resolucion === "reembolso" && rCupon.cuponMonto > 0) {
     const total = await devolucionCubreTodaLaVenta(supabase, devolucion.venta_id, rDevueltos.data ?? [], {
       excluirDevolucionId: devolucionId,

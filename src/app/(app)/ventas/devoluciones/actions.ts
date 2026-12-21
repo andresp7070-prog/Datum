@@ -3,14 +3,17 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { totalDeProductos } from "@/lib/cupones";
 import {
   MENSAJE_ACEPTAR_EN_VENTA_ANULADA,
   MENSAJE_SIN_REEMBOLSO_CON_CUPON,
   MENSAJE_VENTA_ANULADA,
   claveDeProducto,
   disponiblePorLinea,
+  mensajeDineroSobreElTope,
   mensajeMontoSobreElTope,
   resumirDevoluciones,
+  topeDeDinero,
   topeDeMonto,
   validarPedidoDeDevolucion,
   valorDeLoDevuelto,
@@ -326,8 +329,10 @@ type NotaCreditoDeDevolucion = { numero: string; linkPublico: string; linkQr: st
 // y si la venta se pagó con un cupón solo se reembolsa en dinero si se devuelve la
 // venta COMPLETA o si es una GARANTÍA (por partes se entrega como un cupón nuevo o
 // como un cambio de producto — pedido de Andrés, 2026-12-18; la excepción de la
-// garantía, 2026-12-21). Es solo para no registrar algo que se sabe que va a fallar —
-// la función de la base de datos vuelve a revisar sus propias reglas.
+// garantía, 2026-12-21), y ese dinero llega solo hasta lo que el cliente pagó en dinero
+// por lo que devuelve ("Solo en efectivo", Andrés, 2026-12-21). Es solo para no
+// registrar algo que se sabe que va a fallar — la función de la base de datos vuelve a
+// revisar sus propias reglas.
 async function revisarRespuesta(
   supabase: SupabaseClient,
   empresaId: string,
@@ -379,17 +384,19 @@ async function revisarRespuesta(
   }
 
   // Una venta pagada con un cupón solo se reembolsa en dinero si se devuelve completa
-  // (todas sus unidades, de una vez) o si es una garantía. Sin saber si la venta usó un
-  // cupón, o si esto es la venta completa, no se puede dejar pasar un reembolso: se
-  // falla cerrado, no se registra nada. En una garantía el dinero siempre se puede dar,
-  // así que ni siquiera se lee nada de eso (lo que no sea exactamente "garantia" cuenta
-  // como una devolución normal).
-  if (!esCupon && input.tipo !== "garantia") {
+  // (todas sus unidades, de una vez) o si es una garantía — y aun así solo hasta lo que el
+  // cliente pagó en dinero por lo que devuelve ("Solo en efectivo", Andrés, 2026-12-21).
+  // Sin saber si la venta usó un cupón, o si esto es la venta completa, no se puede dejar
+  // pasar un reembolso: se falla cerrado, no se registra nada. (Lo que no sea exactamente
+  // "garantia" cuenta como una devolución normal.)
+  let cuponDeLaVenta = 0;
+  if (!esCupon) {
     const { error: errorCupon, cuponMonto } = await leerCuponMontoDeLaVenta(supabase, input.ventaId);
     if (errorCupon) {
       return `No se pudo revisar si la venta se pagó con un cupón (${errorCupon}), así que no se registró nada. Intenta de nuevo.`;
     }
-    if (cuponMonto > 0) {
+    cuponDeLaVenta = cuponMonto;
+    if (cuponMonto > 0 && input.tipo !== "garantia") {
       const total = await devolucionCubreTodaLaVenta(
         supabase,
         input.ventaId,
@@ -420,10 +427,15 @@ async function revisarRespuesta(
       cantidad: item.cantidad,
     })),
   );
-  if (valor !== null && Number(monto) > topeDeMonto(valor)) {
-    return mensajeMontoSobreElTope(topeDeMonto(valor));
+  if (valor === null) return null;
+
+  // El dinero de una venta pagada con un cupón: solo lo que el cliente pagó en dinero por
+  // lo que devuelve. Un cupón nuevo sigue siendo por el valor completo.
+  if (!esCupon && cuponDeLaVenta > 0) {
+    const topeEnDinero = topeDeDinero(valor, totalDeProductos(lineas ?? []), cuponDeLaVenta);
+    return Number(monto) > topeEnDinero ? mensajeDineroSobreElTope(topeEnDinero, valor) : null;
   }
-  return null;
+  return Number(monto) > topeDeMonto(valor) ? mensajeMontoSobreElTope(topeDeMonto(valor)) : null;
 }
 
 // Si algo falla después de registrar la devolución (Factus rechaza la nota, no

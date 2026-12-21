@@ -293,8 +293,12 @@ export function mensajeMontoSobreElTope(tope: number): string {
 // puede dar, aunque la venta se haya pagado con un cupón y se devuelva por partes
 // (aprobado por Andrés, 2026-12-21, tras la respuesta de Oficina Datum: en una
 // garantía legal la elección es del consumidor — Ley 1480 de 2011, art. 11 —, así que
-// no se le puede imponer un cupón si pide su dinero). El tope del monto sigue siendo
-// el valor completo de lo devuelto, igual que en la devolución total.
+// no se le puede imponer un cupón si pide su dinero).
+//
+// Cuánto dinero (Andrés, 2026-12-21: "Solo en efectivo"): en una venta pagada con un
+// cupón, el dinero — en una devolución total o en una garantía — llega solo hasta lo que
+// el cliente pagó en dinero por lo que devuelve (topeDeDinero, más abajo). El valor
+// completo se le puede entregar como un cupón nuevo, que no cambia.
 // ---------------------------------------------------------------------------
 export const MENSAJE_SIN_REEMBOLSO_CON_CUPON =
   "Esta venta se pagó con un cupón, así que solo se puede devolver en dinero si se devuelve la venta completa. Lo que se devuelve ahora se entrega como un cupón nuevo por el valor de lo devuelto, o como un cambio de producto. Si el producto llegó defectuoso, regístralo como garantía: ahí el cliente puede pedir su dinero.";
@@ -309,6 +313,30 @@ export function puedeReembolsarVentaConCupon(tipo: TipoDevolucion, esTotal: bool
 // Lo que se le dice a quien registra o acepta una GARANTÍA: quien elige es el cliente.
 export const AVISO_GARANTIA_ELIGE_EL_CLIENTE =
   "En una garantía, quien elige cómo se resuelve es el cliente. Un cambio o un cupón solo valen si él los acepta: no se le puede imponer un cupón si pide su dinero.";
+
+// Cuánto dinero se puede devolver de lo que se devuelve (Andrés, 2026-12-21: "Solo en
+// efectivo"). Sin cupón en la venta, el valor completo de lo devuelto, como siempre. En
+// una venta pagada con un cupón, solo lo que el cliente pagó EN DINERO por eso: la parte
+// proporcional — del valor de lo devuelto, la fracción de la compra que no cubrió el
+// cupón —, en pesos enteros y nunca redondeada hacia arriba. Así, aunque la venta se
+// devuelva por partes, lo que se entrega en dinero nunca suma más de lo que el cliente
+// pagó en dinero. Ej.: 2 productos de $25.000 pagados con un cupón de $30.000 y $20.000
+// en dinero → devolver uno: hasta $10.000 en dinero (o $25.000 como cupón nuevo);
+// devolver los dos: hasta $20.000 (o $50.000 como cupón nuevo).
+export function topeDeDinero(valorDevuelto: number, totalProductos: number, cuponMonto: number): number {
+  if (!(cuponMonto > 0) || !(totalProductos > 0)) return topeDeMonto(valorDevuelto);
+  const pagadoEnDinero = Math.max(totalProductos - cuponMonto, 0);
+  // El margen chico evita que un 9.999,9999999 del punto flotante cuente como 9.999.
+  return Math.floor((valorDevuelto * pagadoEnDinero) / totalProductos + 1e-7);
+}
+
+export function mensajeDineroSobreElTope(topeEnDinero: number, valorDevuelto: number): string {
+  const pesos = (valor: number) => valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
+  if (topeEnDinero <= 0) {
+    return "Lo que se devuelve se pagó por completo con un cupón: no hay dinero que devolver. Se puede entregar como un cupón nuevo o como un cambio de producto.";
+  }
+  return `El dinero no puede ser mayor a lo que el cliente pagó en dinero por lo que devuelve (${pesos(topeEnDinero)}): el resto lo cubrió el cupón. Para devolverle el valor completo (${pesos(topeDeMonto(valorDevuelto))}) se le puede entregar un cupón nuevo.`;
+}
 
 // ¿Lo que se devuelve es TODA la venta? Sí, solo si (1) no hay ninguna otra
 // devolución o garantía pendiente o aceptada de esa venta, (2) todas las líneas de

@@ -9,16 +9,22 @@
 //    como un cambio de producto — salvo que se devuelva la venta COMPLETA, que también
 //    se puede devolver en dinero (pedido de Andrés, 2026-12-18), o que la devolución
 //    sea una GARANTÍA (producto defectuoso): ahí el dinero siempre se puede dar
-//    (Andrés, 2026-12-21).
+//    (Andrés, 2026-12-21);
+//  - y ese dinero, en una venta pagada con un cupón, llega solo hasta lo que el cliente
+//    pagó en dinero por lo que devuelve — topeDeDinero() en src/lib/devoluciones.ts
+//    ("Solo en efectivo", Andrés, 2026-12-21). El cupón nuevo sigue por el valor completo.
 //
 // Esto NO es una acción de servidor (no lleva "use server"): solo la llaman otras
 // acciones del servidor, con la sesión normal de la persona.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { totalDeProductos } from "@/lib/cupones";
 import {
   MENSAJE_SIN_REEMBOLSO_CON_CUPON,
   esDevolucionTotal,
+  mensajeDineroSobreElTope,
   mensajeMontoSobreElTope,
+  topeDeDinero,
   topeDeMonto,
   valorDeLoDevuelto,
   type LineaVendida,
@@ -92,9 +98,8 @@ export async function revisarTopeDeMonto(
   if (errorDevolucion) return noSePudo(errorDevolucion.message);
   if (!devolucion) return null;
 
-  // En una garantía el dinero siempre se puede dar: no hace falta saber si la venta usó
-  // un cupón (y si esa lectura fallara, no debe frenar la garantía). Para el resto, lo
-  // que no sea exactamente "garantia" se trata como una devolución normal.
+  // En una garantía el dinero se puede dar aunque la venta se haya pagado con un cupón.
+  // Lo que no sea exactamente "garantia" se trata como una devolución normal.
   const esGarantia = devolucion.tipo === "garantia";
 
   const [rLineas, rDevueltos, rCupon] = await Promise.all([
@@ -106,18 +111,15 @@ export async function revisarTopeDeMonto(
       .from("devoluciones_items")
       .select("item_id, nombre_libre, cantidad")
       .eq("devolucion_id", devolucionId),
-    esGarantia
-      ? Promise.resolve({ error: null, cuponMonto: 0 })
-      : leerCuponMontoDeLaVenta(supabase, devolucion.venta_id),
+    leerCuponMontoDeLaVenta(supabase, devolucion.venta_id),
   ]);
   const errorLectura = rLineas.error?.message ?? rDevueltos.error?.message ?? rCupon.error;
   if (errorLectura) return noSePudo(errorLectura);
 
   // Sin saber si la venta se pagó con un cupón no se puede dejar pasar un reembolso:
   // el error de lectura de arriba ya frena todo (falla cerrado). Con cupón, el dinero
-  // solo se permite si esta devolución es la venta COMPLETA (o una garantía, que ni
-  // siquiera llega acá porque arriba no se lee el cupón).
-  if (resolucion === "reembolso" && rCupon.cuponMonto > 0) {
+  // solo se permite si esta devolución es la venta COMPLETA o una garantía.
+  if (resolucion === "reembolso" && rCupon.cuponMonto > 0 && !esGarantia) {
     const total = await devolucionCubreTodaLaVenta(supabase, devolucion.venta_id, rDevueltos.data ?? [], {
       excluirDevolucionId: devolucionId,
       lineasVenta: rLineas.data ?? [],
@@ -132,6 +134,13 @@ export async function revisarTopeDeMonto(
 
   const valor = valorDeLoDevuelto(rLineas.data ?? [], rDevueltos.data ?? []);
   if (valor === null) return null;
+
+  // El dinero de una venta pagada con un cupón: solo lo que el cliente pagó en dinero por
+  // lo que devuelve. Un cupón nuevo sigue siendo por el valor completo.
+  if (resolucion === "reembolso" && rCupon.cuponMonto > 0) {
+    const topeEnDinero = topeDeDinero(valor, totalDeProductos(rLineas.data ?? []), rCupon.cuponMonto);
+    return Number(monto) > topeEnDinero ? mensajeDineroSobreElTope(topeEnDinero, valor) : null;
+  }
 
   const tope = topeDeMonto(valor);
   return Number(monto) > tope ? mensajeMontoSobreElTope(tope) : null;

@@ -9,8 +9,10 @@ import {
   AVISO_GARANTIA_ELIGE_EL_CLIENTE,
   MENSAJE_VENTA_ANULADA,
   esDevolucionTotal,
+  mensajeDineroSobreElTope,
   mensajeMontoSobreElTope,
   puedeReembolsarVentaConCupon,
+  topeDeDinero,
   topeDeMonto,
   valorDeLoDevuelto,
 } from "@/lib/devoluciones";
@@ -84,10 +86,19 @@ function valorSeleccionado(
   return valorDeLoDevuelto(lineasVenta, devueltos);
 }
 
-// De entrada el monto es el valor de lo devuelto (en pesos enteros): quien
-// registra lo puede bajar, nunca subir.
-function montoSugerido(valor: number | null): string {
-  return valor !== null && valor > 0 ? String(topeDeMonto(valor)) : "";
+// De entrada el monto es el tope (en pesos enteros): el valor de lo devuelto para un cupón
+// y, para el dinero de una venta pagada con cupón, lo que el cliente pagó en dinero por eso.
+// Quien registra lo puede bajar, nunca subir.
+function montoSugerido(tope: number | null): string {
+  return tope !== null && tope > 0 ? String(tope) : "";
+}
+
+// El tope de lo que se puede devolver en DINERO, con la misma cuenta que hace el servidor
+// (topeDeDinero): sin cupón, el valor de lo devuelto; en una venta pagada con un cupón,
+// solo lo que el cliente pagó en dinero por eso ("Solo en efectivo", Andrés, 2026-12-21).
+function topeDelDinero(venta: VentaEncontrada, valor: number): number {
+  const total = venta.items.reduce((suma, item) => suma + item.cantidad * item.precioUnitario, 0);
+  return topeDeDinero(valor, total, venta.cupon?.monto ?? 0);
 }
 
 // ¿Lo que está marcado es TODA la venta? Con la misma regla que revisa el servidor
@@ -309,7 +320,11 @@ export function NuevaDevolucionForm({
       respuestaCliente = { resolucion: "cambio", itemCambioId, cantidadCambio: cantidad };
     } else {
       const valor = valorSeleccionado(venta, selecciones);
-      const monto = Number(montoManual ?? montoSugerido(valor)) || 0;
+      // El dinero y el cupón tienen cada uno su tope: el cupón, el valor completo de lo
+      // devuelto; el dinero, en una venta pagada con cupón, lo que el cliente pagó en dinero.
+      const conDinero = respuestaActiva !== "cupon";
+      const topeElegido = valor === null ? null : conDinero ? topeDelDinero(venta, valor) : topeDeMonto(valor);
+      const monto = Number(montoManual ?? montoSugerido(topeElegido)) || 0;
       if (respuestaActiva === "cupon" && !venta.contactoId) {
         setError("Esta venta no tiene un cliente del CRM asociado — no se puede crear un cupón.");
         return;
@@ -322,8 +337,12 @@ export function NuevaDevolucionForm({
         );
         return;
       }
-      if (valor !== null && monto > topeDeMonto(valor)) {
-        setError(mensajeMontoSobreElTope(topeDeMonto(valor)));
+      if (valor !== null && topeElegido !== null && monto > topeElegido) {
+        setError(
+          conDinero && venta.cupon
+            ? mensajeDineroSobreElTope(topeElegido, valor)
+            : mensajeMontoSobreElTope(topeElegido),
+        );
         return;
       }
       respuestaCliente =
@@ -498,11 +517,16 @@ export function NuevaDevolucionForm({
 
   const valorDevuelto = valorSeleccionado(venta, selecciones);
   const tope = valorDevuelto !== null ? topeDeMonto(valorDevuelto) : null;
-  const montoTexto = montoManual ?? montoSugerido(valorDevuelto);
+  // Lo que se puede devolver en DINERO: igual al valor de lo devuelto, salvo en una venta
+  // pagada con un cupón, donde es solo lo que el cliente pagó en dinero por eso.
+  const topeEnDinero = valorDevuelto !== null ? topeDelDinero(venta, valorDevuelto) : null;
   const hayProductosMarcados = venta.items.some((item) => selecciones[item.ventaItemId]?.seleccionado);
   const puedeCambiar = catalogo.length > 0;
   const esTotal = devuelveTodaLaVenta(venta, selecciones);
   const respuestaActiva = respuestaPermitida(venta, respuesta, esTotal, tipo);
+  // De entrada el monto es el tope de lo elegido (el cupón, el valor completo; el dinero, lo
+  // que el cliente pagó en dinero); mientras nadie lo escriba a mano, sigue a lo que se marque.
+  const montoTexto = montoManual ?? montoSugerido(respuestaActiva === "cupon" ? tope : topeEnDinero);
   // Con un cupón en la venta, el dinero solo se ofrece si se devuelve la venta completa
   // o si es una garantía.
   const reembolsoBloqueado = Boolean(venta.cupon) && !puedeReembolsarVentaConCupon(tipo, esTotal);
@@ -525,9 +549,9 @@ export function NuevaDevolucionForm({
             Esta venta se pagó con un cupón de {formatoMoneda(venta.cupon.monto)}.
           </span>{" "}
           Si se devuelve solo una parte, el cliente recibe un cupón nuevo por el valor completo de lo
-          que devuelve (o un cambio de producto). Si se devuelve la venta completa, también se puede
-          devolver en dinero. El cupón con el que pagó no se toca. Si es una garantía (el producto llegó
-          defectuoso), también se puede devolver en dinero.
+          que devuelve (o un cambio de producto). Si se devuelve la venta completa, o si es una
+          garantía (el producto llegó defectuoso), también se puede devolver en dinero, pero solo lo
+          que el cliente pagó en dinero. El cupón con el que pagó no se toca.
         </p>
       )}
       {venta.errorCupon && (
@@ -710,13 +734,14 @@ export function NuevaDevolucionForm({
         {venta.cupon && esTotal && (
           <p className="mt-1 pl-6 text-xs text-gray-400">
             Se devuelve la venta completa: se puede devolver en dinero o entregar como cupón nuevo.
+            El dinero llega solo hasta lo que el cliente pagó en dinero.
           </p>
         )}
         {venta.cupon && tipo === "garantia" && !esTotal && (
           <p className="mt-1 pl-6 text-xs text-gray-400">
             Es una garantía: aunque la venta se pagó con un cupón, se puede devolver en dinero, como
             cupón nuevo o como cambio de producto, según lo que elija el cliente. El cupón con el que
-            se pagó no se toca.
+            se pagó no se toca. El dinero llega solo hasta lo que el cliente pagó en dinero.
           </p>
         )}
         {!venta.contactoId && (
@@ -759,12 +784,37 @@ export function NuevaDevolucionForm({
                 </div>
               )}
             </div>
-            {hayProductosMarcados && tope !== null && tope > 0 && (
+            {hayProductosMarcados && tope !== null && tope > 0 && !(venta.cupon && respuestaActiva === "reembolso") && (
               <p className="mt-2 text-xs text-gray-500">
                 Valor de lo devuelto: {formatoMoneda(tope)}. Ya está escrito como monto: puedes bajarlo,
                 pero no subirlo.
               </p>
             )}
+            {hayProductosMarcados &&
+              tope !== null &&
+              tope > 0 &&
+              venta.cupon &&
+              respuestaActiva === "reembolso" &&
+              topeEnDinero !== null &&
+              topeEnDinero > 0 && (
+                <p className="mt-2 text-xs text-gray-500">
+                  Lo que el cliente pagó en dinero por lo que devuelve: {formatoMoneda(topeEnDinero)} (el
+                  valor de lo devuelto es {formatoMoneda(tope)}; el resto lo cubrió el cupón). Ya está
+                  escrito como monto: puedes bajarlo, pero no subirlo. Para devolverle el valor completo,
+                  entrégalo como cupón nuevo.
+                </p>
+              )}
+            {hayProductosMarcados &&
+              tope !== null &&
+              tope > 0 &&
+              venta.cupon &&
+              respuestaActiva === "reembolso" &&
+              topeEnDinero === 0 && (
+                <p className="mt-2 text-xs text-amber-700">
+                  Lo que se devuelve se pagó por completo con el cupón: no hay dinero que devolver.
+                  Entrégalo como cupón nuevo o como cambio de producto.
+                </p>
+              )}
             {hayProductosMarcados && tope === 0 && (
               <p className="mt-2 text-xs text-amber-700">
                 Lo que se devuelve no tiene valor porque no se cobró (ej. la unidad gratis de un 2x1): no

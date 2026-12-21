@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { formatoDiaCorto, formatoFechaHora } from "@/lib/fecha";
 import { factorDeFactura, totalDeProductos, type CuponEnFactura } from "@/lib/cupones";
-import { esDevolucionTotal } from "@/lib/devoluciones";
+import { esDevolucionTotal, topeDeDinero } from "@/lib/devoluciones";
 import { VentasTabs } from "../ventas-tabs";
 import { ResolverDevolucionForm } from "./resolver-devolucion-form";
 
@@ -296,6 +296,13 @@ export default async function DevolucionesPage() {
                 ? valorDevuelto * factorDeFactura(totalDeProductos(lineasVenta), cuponEnVenta)
                 : null;
             const notaNeta = cuponEnVenta !== null && !cuponEnVenta.esDeDevolucion;
+            // El dinero de una venta pagada con cupón llega solo hasta lo que el cliente pagó en
+            // dinero por lo que se devuelve ("Solo en efectivo", Andrés, 2026-12-21); el cupón
+            // nuevo sigue por el valor completo.
+            const topeDinero =
+              valorDevuelto !== null
+                ? topeDeDinero(valorDevuelto, totalDeProductos(lineasVenta), cuponEnVenta?.monto ?? 0)
+                : null;
 
             // La factura electrónica de la venta (la validada más reciente) y la
             // nota crédito que Datum emitió por esta devolución, si ya la emitió.
@@ -425,6 +432,7 @@ export default async function DevolucionesPage() {
                       ventaConCupon={cuponEnVenta !== null}
                       devolucionTotal={devolucionTotal}
                       tipo={devolucion.tipo}
+                      topeDinero={topeDinero}
                       valorNotaCredito={valorNotaCredito}
                       notaNeta={notaNeta}
                       facturaNumero={facturaElectronica?.numero_factus ?? null}

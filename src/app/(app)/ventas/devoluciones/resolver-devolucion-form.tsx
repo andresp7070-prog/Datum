@@ -63,6 +63,7 @@ export function ResolverDevolucionForm({
   ventaConCupon,
   devolucionTotal,
   tipo = "devolucion",
+  topeDinero,
   valorNotaCredito,
   notaNeta,
   facturaNumero,
@@ -82,6 +83,10 @@ export function ResolverDevolucionForm({
   // se haya pagado con un cupón, y quien elige cómo se resuelve es el cliente (aprobado por
   // Andrés, 2026-12-21). Sin este dato se trata como una devolución normal.
   tipo?: "devolucion" | "garantia";
+  // Cuánto dinero se puede devolver de lo que se devuelve cuando la venta se pagó con un
+  // cupón: solo lo que el cliente pagó en dinero por eso ("Solo en efectivo", Andrés,
+  // 2026-12-21). Sin este dato, o sin cupón en la venta, el dinero llega al valor completo.
+  topeDinero?: number | null;
   // Lo que acreditará la nota crédito si la venta tiene factura electrónica: el valor
   // de lo devuelto, o su parte facturada si la venta se pagó con un cupón que fue un descuento.
   valorNotaCredito: number | null;
@@ -93,16 +98,19 @@ export function ResolverDevolucionForm({
 }) {
   const router = useRouter();
 
-  // Se escribe de entrada el valor de lo devuelto como monto del reembolso o
-  // del cupón — quien resuelve lo puede cambiar.
+  // Se escribe de entrada el valor de lo devuelto como monto del cupón y, como monto del
+  // reembolso, el dinero que puede devolverse (en una venta pagada con cupón, solo lo que el
+  // cliente pagó en dinero por eso) — quien resuelve lo puede bajar, no subir.
   const montoSugerido = valorDevuelto !== null ? String(Math.round(valorDevuelto)) : "";
+  const dineroDeLaVenta = ventaConCupon && typeof topeDinero === "number" ? topeDinero : null;
+  const dineroSugerido = dineroDeLaVenta !== null ? String(dineroDeLaVenta) : montoSugerido;
 
   const [decision, setDecision] = useState<"aceptada" | "rechazada" | null>(null);
   const [resolucion, setResolucion] = useState<"reembolso" | "cambio" | "cupon">(
     ventaConCupon ? (tieneCliente ? "cupon" : "cambio") : "reembolso",
   );
 
-  const [montoReembolso, setMontoReembolso] = useState(montoSugerido);
+  const [montoReembolso, setMontoReembolso] = useState(dineroSugerido);
   const [itemCambioId, setItemCambioId] = useState("");
   const [cantidadCambio, setCantidadCambio] = useState("1");
   const [cuponMonto, setCuponMonto] = useState(montoSugerido);
@@ -251,21 +259,35 @@ export function ResolverDevolucionForm({
             <p className="text-xs text-gray-600">
               Es una garantía: aunque la venta se pagó con un cupón, se puede devolver en dinero, como
               un cupón nuevo o como un cambio de producto, según lo que elija el cliente. El cupón con
-              el que se pagó no se toca.
+              el que se pagó no se toca. El dinero llega solo hasta lo que el cliente pagó en dinero.
             </p>
           )}
           {ventaConCupon && devolucionTotal && (
             <p className="text-xs text-gray-600">
               Esta venta se pagó con un cupón y se devuelve completa: se puede devolver en dinero o
               entregar como un cupón nuevo por su valor (o como un cambio de producto). El cupón con el
-              que se pagó no se toca.
+              que se pagó no se toca. El dinero llega solo hasta lo que el cliente pagó en dinero.
             </p>
           )}
 
-          {valorDevuelto !== null && resolucion !== "cambio" && (
+          {valorDevuelto !== null && resolucion !== "cambio" && !(resolucion === "reembolso" && dineroDeLaVenta !== null) && (
             <p className="text-xs text-gray-500">
               Valor de lo devuelto: {formatoMoneda(valorDevuelto)}. Ya está escrito como monto: puedes
               bajarlo, pero no subirlo.
+            </p>
+          )}
+          {valorDevuelto !== null && resolucion === "reembolso" && dineroDeLaVenta !== null && dineroDeLaVenta > 0 && (
+            <p className="text-xs text-gray-500">
+              Lo que el cliente pagó en dinero por lo que devuelve: {formatoMoneda(dineroDeLaVenta)} (el
+              valor de lo devuelto es {formatoMoneda(valorDevuelto)}; el resto lo cubrió el cupón). Ya
+              está escrito como monto: puedes bajarlo, pero no subirlo. Para devolverle el valor
+              completo, entrégalo como cupón nuevo.
+            </p>
+          )}
+          {valorDevuelto !== null && resolucion === "reembolso" && dineroDeLaVenta === 0 && (
+            <p className="text-xs text-amber-700">
+              Lo que se devuelve se pagó por completo con el cupón: no hay dinero que devolver.
+              Entrégalo como cupón nuevo o como cambio de producto.
             </p>
           )}
 

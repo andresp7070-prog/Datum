@@ -106,8 +106,12 @@ export function ResolverDevolucionForm({
   const dineroSugerido = dineroDeLaVenta !== null ? String(dineroDeLaVenta) : montoSugerido;
 
   const [decision, setDecision] = useState<"aceptada" | "rechazada" | null>(null);
+  // Arranca en cupón siempre que haya un cliente del CRM (Andrés, 2026-12-21: "todas las
+  // devoluciones en cupón, más sencillo y rápido; si el cliente quiere el efectivo, se hace
+  // en efectivo"). Sin cliente no hay cupón posible: en cambio si la venta se pagó con un
+  // cupón, y en reembolso en cualquier otra.
   const [resolucion, setResolucion] = useState<"reembolso" | "cambio" | "cupon">(
-    ventaConCupon ? (tieneCliente ? "cupon" : "cambio") : "reembolso",
+    tieneCliente ? "cupon" : ventaConCupon ? "cambio" : "reembolso",
   );
 
   const [montoReembolso, setMontoReembolso] = useState(dineroSugerido);

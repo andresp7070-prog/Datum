@@ -139,12 +139,14 @@ function respuestaPermitida(
   return venta.contactoId ? "cupon" : "cambio";
 }
 
-// Cómo arranca la respuesta: en una venta pagada con un cupón, con un cupón nuevo (o un
-// cambio si la venta no tiene cliente del CRM) — el dinero hay que elegirlo a propósito,
-// y solo se ofrece si se devuelve la venta completa. En cualquier otra venta, reembolso.
+// Cómo arranca la respuesta (Andrés, 2026-12-21: "intentemos que todas las devoluciones
+// sean en cupón para que sea más sencillo y rápido; si el cliente quiere el efectivo, se
+// hace en efectivo"): con un cupón nuevo siempre que la venta tenga un cliente del CRM —
+// el dinero hay que elegirlo a propósito. Sin cliente no hay cupón posible: en una venta
+// pagada con un cupón arranca en cambio de producto; en cualquier otra, en reembolso.
 function respuestaInicial(venta: VentaEncontrada | null): Respuesta {
-  if (!venta?.cupon) return "reembolso";
-  return venta.contactoId ? "cupon" : "cambio";
+  if (venta?.contactoId) return "cupon";
+  return venta?.cupon ? "cambio" : "reembolso";
 }
 
 function resumenDeLaRespuesta(respuesta: RespuestaAlCliente, catalogo: ItemCatalogo[]): string {

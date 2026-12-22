@@ -8,6 +8,7 @@ import { etiquetaFrecuenciaPago } from "@/lib/proveedores";
 import { firmarFotoUrl } from "@/lib/fotos";
 import { AjustarInventario } from "./ajustar-inventario";
 import { DarDotacion } from "./dar-dotacion";
+import { ConvertirEnProducto } from "./convertir-en-producto";
 
 type RecetaFila = {
   cantidad_insumo: number;
@@ -134,6 +135,13 @@ export default async function FichaProductoPage({
 
   return (
     <div className="max-w-2xl space-y-6">
+      {/* Mismas clases que «← Volver a recetas» (receta-form.tsx), para mantener la misma línea. */}
+      <Link
+        href="/inventario"
+        className="mb-4 inline-block text-sm text-gray-500 hover:text-gray-700"
+      >
+        ← Volver a productos
+      </Link>
       <div className="rounded-xl border border-gray-200 p-4">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-4">
@@ -146,7 +154,14 @@ export default async function FichaProductoPage({
               />
             )}
             <div>
-              <h1 className="text-lg font-semibold text-gray-900">{item.nombre}</h1>
+              <h1 className="text-lg font-semibold text-gray-900">
+                {item.nombre}
+                {item.es_insumo && (
+                  <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 align-middle text-xs font-normal text-gray-500">
+                    Insumo
+                  </span>
+                )}
+              </h1>
               <p className="mt-0.5 font-mono text-xs text-gray-400">SKU: {item.sku ?? "—"}</p>
               <p className="text-sm text-gray-500">
                 {[item.categoria, item.marca].filter(Boolean).join(" · ") || "Sin categoría"}
@@ -208,7 +223,9 @@ export default async function FichaProductoPage({
                 : "Todavía no se ha vendido — falta historial para calcular con qué frecuencia se vende."}
           </p>
         )}
-        <div className="mt-4 flex flex-wrap gap-2">
+        {/* items-start: cuando se abre el panel de una acción (más alto que un botón), los otros
+            botones se quedan de su tamaño en vez de estirarse hasta la altura del panel. */}
+        <div className="mt-4 flex flex-wrap items-start gap-2">
           <AjustarInventario
             itemId={item.id}
             cantidadActual={item.cantidad}
@@ -221,6 +238,7 @@ export default async function FichaProductoPage({
             unidad={etiquetaUnidad(item.unidad)}
             empleados={empleados}
           />
+          {item.es_insumo && <ConvertirEnProducto itemId={item.id} costo={item.costo} />}
         </div>
       </div>
 

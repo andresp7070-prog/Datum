@@ -664,7 +664,8 @@ export function NuevoProductoForm({
 
   const campoPrecioVenta = esInsumo ? (
     <p className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-500">
-      Como es material de receta, no lleva precio de venta — solo se usa como insumo.
+      Como es material de receta, no lleva precio de venta — solo se usa como insumo. Si más
+      adelante quieres venderlo, ábrelo desde Productos y usa «Convertir en producto».
     </p>
   ) : (
     <div>

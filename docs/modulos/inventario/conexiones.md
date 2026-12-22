@@ -97,3 +97,5 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 
 - Un servicio nunca debe recibir stock (ya se corrigió en devoluciones y en anular).
 - Las fotos de producto ya no se pueden subir (por el costo de Storage); las que existían se siguen mostrando.
+- `es_insumo` decide qué sale en «Agregar venta» y en la página pública `/pedir/[puntoId]` (las dos filtran `es_insumo = false`) y hace que `registrar_venta()` rechace vender un insumo: cualquier lugar nuevo que liste productos vendibles debe filtrarlo igual.
+- Un insumo se vuelve producto desde su ficha («Convertir en producto»): update directo de `es_insumo` y `precio_venta`, sin SQL. No existe el camino contrario.

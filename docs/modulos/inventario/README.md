@@ -29,6 +29,8 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 - Un servicio nunca debe recibir stock (ya se corrigió en devoluciones y en anular).
 - Las fotos de producto ya no se pueden subir (por el costo de Storage); las que existían se siguen mostrando.
+- `es_insumo` decide qué sale en «Agregar venta» y en la página pública `/pedir/[puntoId]` (las dos filtran `es_insumo = false`) y hace que `registrar_venta()` rechace vender un insumo: cualquier lugar nuevo que liste productos vendibles debe filtrarlo igual.
+- Un insumo se vuelve producto desde su ficha («Convertir en producto»): update directo de `es_insumo` y `precio_venta`, sin SQL. No existe el camino contrario.
 
 ## Pantallas, rutas y código
 
@@ -45,9 +47,10 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 **Acciones del servidor** (lo que se ejecuta al guardar o enviar algo): `inventario/[id]/actions.ts`, `inventario/nuevo/actions.ts`, `inventario/proveedores/actions.ts`.
 
-<details><summary>Archivos de apoyo (17): formularios, componentes y utilidades</summary>
+<details><summary>Archivos de apoyo (18): formularios, componentes y utilidades</summary>
 
 - `inventario/[id]/ajustar-inventario.tsx`
+- `inventario/[id]/convertir-en-producto.tsx`
 - `inventario/[id]/dar-dotacion.tsx`
 - `inventario/[id]/receta/receta-form.tsx`
 - `inventario/directorio-inventario.tsx`

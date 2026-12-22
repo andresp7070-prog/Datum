@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-22 | `1cf2ab8` | Velocidad con volumen (SQL + Resumen): JIT apagado, índice de promociones, tres vistas reescritas y dos funciones para el Resumen |
 | 2026-12-22 | `3b8c126` | Velocidad con volumen (parte sin SQL): día de Colombia y formatos de fecha y dinero sin crear un formateador por llamada |
 | 2026-12-21 | `9596b40` | Velocidad de carga: las pantallas hacían 5 a 9 viajes seguidos a Supabase; ahora 2 a 4 |
 | 2026-12-16 | `787e514` | Arreglar todas las fechas y horas para que usen la hora de Colombia |

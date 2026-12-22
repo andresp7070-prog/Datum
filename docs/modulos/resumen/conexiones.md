@@ -27,26 +27,31 @@ _Ninguno detectado ni declarado._
 - **[Estado de pérdidas y ganancias (P y G)](../pyg/README.md)**
   - utilidad neta del mes (función utilidad_neta_mes) y las deudas (`pasivos`).
   - utilidad neta del mes y deudas por vencer.
-  - _En el código:_ `pasivos` (lee) en `resumen/page.tsx`; `vista_estado_resultados` (lee) en `resumen/page.tsx`.
+  - _En el código:_ `pasivos` (lee) en `resumen/page.tsx`.
 - **[Ventas](../ventas/README.md)**
   - ventas de hoy, del mes y promedio diario (función resumen_ventas sobre `ventas`).
   - ventas de hoy y del mes.
-  - _En el código:_ `ventas` (lee) en `resumen/page.tsx`; `vista_velocidad_ventas` (lee) en `resumen/page.tsx`.
+  - _En el código:_ `vista_velocidad_ventas` (lee) en `resumen/page.tsx`.
 
 ## Tablas, vistas y funciones
+
+### Propias de este módulo
+
+| Objeto | Tipo | Quién más lo usa en el código |
+|---|---|---|
+| `resumen_ventas` | función | — |
+| `utilidad_neta_mes` | función | — |
 
 ### Que este módulo usa y son de otros
 
 | Objeto | Tipo | Dueño | Cómo lo usa | Archivos |
 |---|---|---|---|---|
-| `empresas` | tabla | Plataforma | escribe/lee | `resumen/actions.ts`, `resumen/page.tsx` |
+| `empresas` | tabla | Plataforma | escribe | `resumen/actions.ts` |
 | `inventario_items` | tabla | Inventario | lee | `resumen/page.tsx` |
 | `pasivos` | tabla | Estado de pérdidas y ganancias (P y G) | lee | `resumen/page.tsx` |
 | `perfiles` | tabla | Plataforma | lee | `resumen/actions.ts` |
 | `promociones` | tabla | Promociones y descuentos | lee | `resumen/page.tsx` |
-| `ventas` | tabla | Ventas | lee | `resumen/page.tsx` |
 | `vista_efectividad_promociones` | vista | Promociones y descuentos | lee | `resumen/page.tsx` |
-| `vista_estado_resultados` | vista | Estado de pérdidas y ganancias (P y G) | lee | `resumen/page.tsx` |
 | `vista_velocidad_ventas` | vista | Ventas | lee | `resumen/page.tsx` |
 
 ## Código compartido que importa

@@ -48,7 +48,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 - **[Resumen](../resumen/README.md)**
   - ventas de hoy, del mes y promedio diario (función resumen_ventas sobre `ventas`).
   - ventas de hoy y del mes.
-  - _En el código:_ `ventas` (lee) en `resumen/page.tsx`; `vista_velocidad_ventas` (lee) en `resumen/page.tsx`.
+  - _En el código:_ `vista_velocidad_ventas` (lee) en `resumen/page.tsx`.
 
 ## Este módulo se apoya en
 
@@ -93,7 +93,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 | `deshacer_venta` | función | — |
 | `incrementar_monto_venta` | función | — |
 | `registrar_venta` | función | Puntos de venta y kiosko |
-| `ventas` | tabla | Administrador (panel de Andrés), CRM, Devoluciones y garantías (con cupones), Estado de pérdidas y ganancias (P y G), Facturación electrónica (Factus), Inventario, Panel de control (Insights), Promociones y descuentos, Resumen |
+| `ventas` | tabla | Administrador (panel de Andrés), CRM, Devoluciones y garantías (con cupones), Estado de pérdidas y ganancias (P y G), Facturación electrónica (Factus), Inventario, Panel de control (Insights), Promociones y descuentos |
 | `ventas_items` | tabla | Devoluciones y garantías (con cupones), Estado de pérdidas y ganancias (P y G), Inventario, Panel de control (Insights) |
 | `vista_resumen_ventas` | vista | CRM, Panel de control (Insights) |
 | `vista_velocidad_ventas` | vista | Inventario, Resumen |

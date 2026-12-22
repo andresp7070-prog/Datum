@@ -6,6 +6,7 @@ Cambios al código compartido por todos los módulos: base de datos (`schema.sql
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-22 | `1cf2ab8` | Velocidad con volumen (SQL + Resumen): JIT apagado, índice de promociones, tres vistas reescritas y dos funciones para el Resumen |
 | 2026-12-22 | `3b8c126` | Velocidad con volumen (parte sin SQL): día de Colombia y formatos de fecha y dinero sin crear un formateador por llamada |
 | 2026-12-22 | `3b0e489` | RLS: las políticas llaman mi_empresa_id()/es_admin()/mi_punto_venta_id()/auth.uid() envueltas en (select …) — 2 a 18 veces más rápido con 30.000 ventas |
 | 2026-12-21 | `1cd6f12` | Vercel: funciones en Portland (pdx1), la misma región de AWS que Supabase (Oregón) |
@@ -65,6 +66,5 @@ Cambios al código compartido por todos los módulos: base de datos (`schema.sql
 | 2026-08-12 | `5e66ea3` | Menú admin: mismo orden que ve cualquier cliente, agregar Ventas/Promociones/Nómina |
 | 2026-08-12 | `13ea34b` | Menú admin: agregar enlace a Inventario |
 | 2026-08-12 | `554a95d` | Panel admin: "Leads de Datum" -> "CRM" |
-| 2026-08-12 | `b7513a4` | Panel admin: usar los mismos nombres de módulo que ve un cliente |
 
-_Se muestran los 60 más recientes de 122. Para ver todos: `git log -- schema.sql migraciones/ vercel.json src/lib/ src/components/`._
+_Se muestran los 60 más recientes de 123. Para ver todos: `git log -- schema.sql migraciones/ vercel.json src/lib/ src/components/`._

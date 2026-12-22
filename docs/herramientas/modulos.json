@@ -976,7 +976,9 @@
     "es_admin": "plataforma",
     "mi_empresa_id": "plataforma",
     "mi_punto_venta_id": "plataforma",
-    "tamano_base_datos": "plataforma"
+    "tamano_base_datos": "plataforma",
+    "resumen_ventas": "resumen",
+    "utilidad_neta_mes": "resumen"
   },
   "codigo_por_modulo_nota": "Las rutas se asignan por el prefijo más largo que coincida (ver 'rutas_prefijos' de cada módulo, menos 'rutas_excluir').",
   "variables_de_entorno": {

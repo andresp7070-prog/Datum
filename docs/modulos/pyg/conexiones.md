@@ -13,7 +13,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 - **[Resumen](../resumen/README.md)**
   - utilidad neta del mes (función utilidad_neta_mes) y las deudas (`pasivos`).
   - utilidad neta del mes y deudas por vencer.
-  - _En el código:_ `pasivos` (lee) en `resumen/page.tsx`; `vista_estado_resultados` (lee) en `resumen/page.tsx`.
+  - _En el código:_ `pasivos` (lee) en `resumen/page.tsx`.
 - **[Ventas](../ventas/README.md)**
   - _En el código:_ `vista_estado_resultados` (lee) en `ventas/proyecciones/page.tsx`.
   - _Detectado en el código; sin nota escrita a mano en `modulos.json`._
@@ -44,7 +44,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 |---|---|---|
 | `finanzas_movimientos` | tabla | — |
 | `pasivos` | tabla | Resumen |
-| `vista_estado_resultados` | vista | Panel de control (Insights), Resumen, Ventas |
+| `vista_estado_resultados` | vista | Panel de control (Insights), Ventas |
 | `vista_utilidad_por_categoria` | vista | Panel de control (Insights) |
 | `vista_utilidad_por_producto` | vista | Panel de control (Insights) |
 

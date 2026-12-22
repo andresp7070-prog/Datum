@@ -1796,6 +1796,90 @@ left join otros_mes om on om.empresa_id = p.empresa_id and om.mes = p.mes
 alter view vista_estado_resultados set (security_invoker = true);
 
 -- ------------------------------------------------------------
+-- Funciones de la pantalla de Resumen (2026-12-22). Suman en la base de datos en vez
+-- de bajar todas las ventas a la aplicación (Supabase corta en 1.000 filas sin avisar).
+-- Corren con los permisos de quien las llama: las reglas de seguridad por empresa aplican.
+-- ------------------------------------------------------------
+-- Ventas de hoy, ventas del mes y promedio diario de los días anteriores, en hora de
+-- Colombia. p_punto_venta_id = null suma todos los puntos; p_hoy = null usa el día de hoy.
+-- Mismas cuentas que hacía la pantalla de Resumen con todas las ventas en la mano:
+-- ventas anuladas no cuentan; el promedio es el de los días con ventas distintos de hoy.
+drop function if exists resumen_ventas(uuid, uuid, date);
+create or replace function resumen_ventas(
+  p_empresa_id uuid,
+  p_punto_venta_id uuid default null,
+  p_hoy date default null
+)
+returns table (ventas_hoy bigint, vendido_hoy numeric, ventas_mes bigint, vendido_mes numeric, promedio_diario numeric)
+language sql stable
+as $$
+  with param as (select coalesce(p_hoy, hoy_colombia()) as hoy),
+  dias as (
+    select dia_colombia(v.fecha) as dia, count(*) as n, sum(v.monto) as total
+    from ventas v
+    where v.empresa_id = p_empresa_id
+      and not v.anulada
+      and (p_punto_venta_id is null or v.punto_venta_id = p_punto_venta_id)
+    group by 1
+  )
+  select
+    coalesce(sum(d.n) filter (where d.dia = pa.hoy), 0)::bigint,
+    coalesce(sum(d.total) filter (where d.dia = pa.hoy), 0),
+    coalesce(sum(d.n) filter (where to_char(d.dia, 'YYYY-MM') = to_char(pa.hoy, 'YYYY-MM')), 0)::bigint,
+    coalesce(sum(d.total) filter (where to_char(d.dia, 'YYYY-MM') = to_char(pa.hoy, 'YYYY-MM')), 0),
+    avg(d.total) filter (where d.dia <> pa.hoy)
+  from param pa
+  left join dias d on true
+  group by pa.hoy;
+$$;
+
+-- Utilidad neta del mes (el mes de p_hoy, en hora de Colombia): ventas - costo de lo
+-- vendido + otros ingresos - gastos. Es la misma cuenta de vista_estado_resultados, pero
+-- mirando solo ese mes en vez de recorrer todo el historial.
+drop function if exists utilidad_neta_mes(uuid, uuid, date);
+create or replace function utilidad_neta_mes(
+  p_empresa_id uuid,
+  p_punto_venta_id uuid default null,
+  p_hoy date default null
+)
+returns numeric
+language sql stable
+as $$
+  with mes as (
+    select date_trunc('month', coalesce(p_hoy, hoy_colombia()))::date as primero,
+           (date_trunc('month', coalesce(p_hoy, hoy_colombia())) + interval '1 month')::date as siguiente
+  ),
+  ventas_mes as (
+    select v.id, v.monto
+    from ventas v, mes m
+    where v.empresa_id = p_empresa_id
+      and not v.anulada
+      and (p_punto_venta_id is null or v.punto_venta_id = p_punto_venta_id)
+      and v.fecha >= inicio_mes_colombia(m.primero)
+      and v.fecha < inicio_mes_colombia(m.siguiente)
+  ),
+  costo as (
+    select coalesce(sum(vi.cantidad * coalesce(vi.costo_unitario, 0)), 0) as total
+    from ventas_items vi
+    where vi.venta_id in (select id from ventas_mes)
+  ),
+  otros as (
+    select coalesce(sum(case when f.tipo = 'ingreso' then f.monto else 0 end), 0) as ingresos,
+           coalesce(sum(case when f.tipo = 'gasto' then f.monto else 0 end), 0) as gastos
+    from finanzas_movimientos f, mes m
+    where f.empresa_id = p_empresa_id
+      and (p_punto_venta_id is null or f.punto_venta_id = p_punto_venta_id)
+      and f.fecha >= m.primero and f.fecha < m.siguiente
+  )
+  select coalesce((select sum(monto) from ventas_mes), 0) - (select total from costo)
+         + (select ingresos from otros) - (select gastos from otros);
+$$;
+
+-- Solo quien inició sesión puede llamarlas (igual que las tablas, que ya exigen sesión).
+revoke execute on function resumen_ventas(uuid, uuid, date), utilidad_neta_mes(uuid, uuid, date) from public, anon;
+grant execute on function resumen_ventas(uuid, uuid, date), utilidad_neta_mes(uuid, uuid, date) to authenticated;
+
+-- ------------------------------------------------------------
 -- Pasivos y deudas por pagar
 -- Crear la deuda no genera ningún gasto por sí sola — ese dinero
 -- todavía no ha salido. El gasto real (criterio de caja) se registra
@@ -2117,24 +2201,26 @@ with agregados as (
   where not v.anulada
   group by c.id, c.empresa_id
 ),
-items_cliente as (
+-- "not materialized": que el filtro por cliente (contacto_id = ...) baje hasta aquí
+-- adentro, en vez de calcular los productos de TODOS los clientes y filtrar al final.
+items_cliente as not materialized (
   select
     v.contacto_id,
     vi.precio_unitario,
     i.nombre as producto_nombre,
-    row_number() over (partition by v.contacto_id order by vi.precio_unitario asc) as rn_barato,
-    row_number() over (partition by v.contacto_id order by vi.precio_unitario desc) as rn_caro
+    row_number() over (partition by v.contacto_id order by vi.precio_unitario asc, i.nombre asc) as rn_barato,
+    row_number() over (partition by v.contacto_id order by vi.precio_unitario desc, i.nombre asc) as rn_caro
   from ventas v
   join ventas_items vi on vi.venta_id = v.id
   join inventario_items i on i.id = vi.item_id
   where v.contacto_id is not null and not v.anulada
 ),
-items_frecuentes as (
+items_frecuentes as not materialized (
   select
     contacto_id,
     producto_nombre,
     unidades,
-    row_number() over (partition by contacto_id order by unidades desc) as rn_frecuente
+    row_number() over (partition by contacto_id order by unidades desc, producto_nombre asc) as rn_frecuente
   from (
     select v.contacto_id, i.nombre as producto_nombre, sum(vi.cantidad) as unidades
     from ventas v
@@ -2144,10 +2230,8 @@ items_frecuentes as (
     group by v.contacto_id, i.nombre
   ) sub
 ),
--- Total de unidades compradas (todos los productos, no solo el más
--- comprado) — lo usa vista_calificacion_clientes, aparte de rn_frecuente
--- de arriba que es por producto individual.
-unidades_totales as (
+-- Total de unidades compradas (todos los productos, no solo el más comprado).
+unidades_totales as not materialized (
   select v.contacto_id, sum(vi.cantidad) as unidades_totales
   from ventas v
   join ventas_items vi on vi.venta_id = v.id
@@ -2190,9 +2274,22 @@ alter view vista_perfil_cliente set (security_invoker = true);
 -- El "mix" es el promedio simple del % en valor y el % en unidades.
 -- ------------------------------------------------------------
 create or replace view vista_calificacion_clientes as
-with base as (
-  select contacto_id, empresa_id, inversion_total, unidades_totales
-  from vista_perfil_cliente
+with unidades_por_venta as (
+  select vi.venta_id, sum(vi.cantidad) as unidades
+  from ventas_items vi
+  group by vi.venta_id
+),
+base as (
+  select
+    c.id as contacto_id,
+    c.empresa_id,
+    sum(v.monto) as inversion_total,
+    coalesce(sum(u.unidades), 0) as unidades_totales
+  from crm_contactos c
+  join ventas v on v.contacto_id = c.id
+  left join unidades_por_venta u on u.venta_id = v.id
+  where not v.anulada
+  group by c.id, c.empresa_id
 ),
 promedios as (
   select
@@ -2326,7 +2423,9 @@ select
   (select coalesce(sum(vi2.cantidad), 0) from ventas_items vi2 where vi2.promocion_id = p.id) as unidades_con_descuento,
   (select coalesce(sum(vi2.descuento_aplicado), 0) from ventas_items vi2 where vi2.promocion_id = p.id) as descuento_total_otorgado,
   (select coalesce(sum(v2.monto), 0) from ventas v2
-     where v2.empresa_id = p.empresa_id and dia_colombia(v2.fecha) between p.fecha_inicio and p.fecha_fin
+     where v2.empresa_id = p.empresa_id
+       and v2.fecha >= (p.fecha_inicio::timestamp at time zone 'America/Bogota')
+       and v2.fecha <  ((p.fecha_fin + 1)::timestamp at time zone 'America/Bogota')
        and not v2.anulada) as ventas_totales_del_periodo
 from promociones p
 left join ventas_con_promo vc on vc.promocion_id = p.id
@@ -4167,6 +4266,9 @@ create index if not exists ventas_contacto_id_idx on ventas (contacto_id);
 create index if not exists ventas_cupon_id_idx on ventas (cupon_id) where cupon_id is not null;
 create index if not exists ventas_items_venta_id_idx on ventas_items (venta_id);
 create index if not exists ventas_items_item_id_idx on ventas_items (item_id);
+-- Las líneas que usaron una promoción (detalle de una promoción, su efectividad, la fidelidad):
+-- parcial, porque la gran mayoría de las líneas no usa ninguna.
+create index if not exists ventas_items_promocion_id_idx on ventas_items (promocion_id) where promocion_id is not null;
 create index if not exists crm_interacciones_contacto_id_idx on crm_interacciones (contacto_id);
 create index if not exists crm_etapa_campos_etapa_id_idx on crm_etapa_campos (etapa_id);
 create index if not exists inventario_movimientos_item_id_idx on inventario_movimientos (item_id);
@@ -4910,3 +5012,23 @@ begin
   update ventas set monto = monto + p_monto where id = p_venta_id;
 end;
 $$;
+
+-- ============================================================
+-- Rendimiento de la API (2026-12-22): JIT apagado para los roles que usa PostgREST.
+-- El JIT compila cada consulta antes de correrla; en las consultas largas de la app
+-- (Historial de Ventas, Devoluciones) compilar tardaba ~1 segundo para una consulta que
+-- corre en ~20 milisegundos. Si el cambio no está permitido en alguna base, no pasa nada:
+-- avisa y sigue.
+-- ============================================================
+do $$
+declare
+  rol text;
+begin
+  foreach rol in array array['authenticator', 'authenticated', 'anon'] loop
+    begin
+      execute format('alter role %I set jit = off', rol);
+    exception when others then
+      raise notice 'No se pudo apagar el JIT para el rol %: %', rol, sqlerrm;
+    end;
+  end loop;
+end $$;

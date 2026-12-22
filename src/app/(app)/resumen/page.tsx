@@ -6,7 +6,7 @@ import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { primeraMayuscula } from "@/lib/texto";
 import { firmarFotoUrl } from "@/lib/fotos";
 import { calcularDiasRestantes } from "@/lib/inventario";
-import { ahoraFecha, diaDeColombia } from "@/lib/fecha";
+import { ahoraFecha } from "@/lib/fecha";
 import { LogoEmpresa } from "./logo-empresa";
 import { formatoPesos } from "@/lib/formato";
 
@@ -46,15 +46,15 @@ export default async function ResumenPage() {
   const tieneInventario = modulosActivos.includes("inventario");
   const tienePromociones = modulosActivos.includes("promociones");
 
-  let ventasQuery = supabase
-    .from("ventas")
-    .select("fecha, monto")
-    .eq("empresa_id", perfil.empresa_id)
-    .eq("anulada", false);
-  let resultadosQuery = supabase
-    .from("vista_estado_resultados")
-    .select("mes, punto_venta_id, utilidad_neta")
-    .eq("empresa_id", perfil.empresa_id);
+  // Las cifras de ventas y la utilidad del mes las suma la base de datos (funciones
+  // resumen_ventas() y utilidad_neta_mes()): antes la pantalla bajaba TODAS las ventas de la
+  // empresa para sumarlas aquí — con 30.000 ventas eran ~2 MB y varios segundos, y Supabase corta
+  // en 1.000 filas sin avisar, así que con más de eso las cifras salían de un pedazo de las ventas.
+  const parametrosVentas = {
+    p_empresa_id: perfil.empresa_id,
+    p_punto_venta_id: puntoSeleccionado ?? null,
+    p_hoy: hoy,
+  };
   // Sin filtro de cantidad: se trae todo el catálogo de productos para poder
   // calcular, con la velocidad de venta, cuáles ya están agotados y cuáles
   // se van a agotar pronto — no solo los que ya llegaron a cero.
@@ -80,24 +80,30 @@ export default async function ResumenPage() {
     .order("fecha_fin");
 
   if (puntoSeleccionado) {
-    ventasQuery = ventasQuery.eq("punto_venta_id", puntoSeleccionado);
-    resultadosQuery = resultadosQuery.eq("punto_venta_id", puntoSeleccionado);
     itemsQuery = itemsQuery.eq("punto_venta_id", puntoSeleccionado);
     promocionesQuery = promocionesQuery.eq("punto_venta_id", puntoSeleccionado);
   }
 
+  // Todo sale en UNA sola tanda: antes la efectividad de las promociones esperaba a saber cuáles
+  // estaban activas (una segunda vuelta) y la foto del logo se firmaba al final. Ahora se pide la
+  // efectividad de las promociones vigentes de la empresa y se cruza con las activas después; el
+  // nombre y el logo ya vienen en el perfil compartido (antes eran una consulta aparte más).
   const [
-    { data: empresa },
-    { data: ventasData },
-    { data: resultadosData },
+    { data: ventasResumenData, error: ventasResumenError },
+    { data: utilidadMesData, error: utilidadMesError },
     { data: pasivosData },
     { data: itemsData },
     { data: velocidadData },
     { data: promocionesData },
+    { data: efectividadData },
+    logoUrl,
   ] = await Promise.all([
-    supabase.from("empresas").select("nombre, logo_path").eq("id", perfil.empresa_id).single(),
-    tieneVentas ? ventasQuery : Promise.resolve({ data: [] }),
-    tienePyg ? resultadosQuery : Promise.resolve({ data: [] }),
+    tieneVentas
+      ? supabase.rpc("resumen_ventas", parametrosVentas)
+      : Promise.resolve({ data: null, error: null }),
+    tienePyg
+      ? supabase.rpc("utilidad_neta_mes", parametrosVentas)
+      : Promise.resolve({ data: null, error: null }),
     tienePyg
       ? supabase
           .from("pasivos")
@@ -107,42 +113,41 @@ export default async function ResumenPage() {
     tieneInventario ? itemsQuery : Promise.resolve({ data: [] }),
     tieneInventario ? velocidadQuery : Promise.resolve({ data: [] }),
     tienePromociones ? promocionesQuery : Promise.resolve({ data: [] }),
+    tienePromociones
+      ? supabase
+          .from("vista_efectividad_promociones")
+          .select("promocion_id, ventas_con_este_descuento")
+          .eq("empresa_id", perfil.empresa_id)
+          .lte("fecha_inicio", hoy)
+          .gte("fecha_fin", hoy)
+      : Promise.resolve({ data: [] }),
+    firmarFotoUrl(supabase, perfil.empresas?.logo_path ?? null, "empresas-logos"),
   ]);
 
-  // ---- Ventas de hoy ----
-  const ventas = (ventasData ?? []) as { fecha: string; monto: number }[];
-  const ventasHoy = ventas.filter((v) => diaDeColombia(v.fecha) === hoy);
-  const totalVentasHoy = ventasHoy.length;
-  const totalVendidoHoy = ventasHoy.reduce((suma, v) => suma + Number(v.monto), 0);
-
-  const vendidoPorDia: Record<string, number> = {};
-  for (const v of ventas) {
-    const dia = diaDeColombia(v.fecha);
-    vendidoPorDia[dia] = (vendidoPorDia[dia] ?? 0) + Number(v.monto);
-  }
-  const diasAnteriores = Object.entries(vendidoPorDia).filter(([dia]) => dia !== hoy);
+  // ---- Ventas de hoy y de este mes ----
+  const resumenVentas = ((ventasResumenData ?? []) as {
+    ventas_hoy: number;
+    vendido_hoy: number;
+    ventas_mes: number;
+    vendido_mes: number;
+    promedio_diario: number | null;
+  }[])[0];
+  const totalVentasHoy = Number(resumenVentas?.ventas_hoy ?? 0);
+  const totalVendidoHoy = Number(resumenVentas?.vendido_hoy ?? 0);
+  const totalVentasMes = Number(resumenVentas?.ventas_mes ?? 0);
+  const totalVendidoMes = Number(resumenVentas?.vendido_mes ?? 0);
   const promedioDiario =
-    diasAnteriores.length > 0
-      ? diasAnteriores.reduce((suma, [, monto]) => suma + monto, 0) / diasAnteriores.length
+    resumenVentas?.promedio_diario !== null && resumenVentas?.promedio_diario !== undefined
+      ? Number(resumenVentas.promedio_diario)
       : null;
   const diferenciaPromedio =
     promedioDiario !== null && promedioDiario > 0
       ? Math.round(((totalVendidoHoy - promedioDiario) / promedioDiario) * 100)
       : null;
 
-  // ---- Ventas de este mes ----
-  // Mismo arreglo "ventas" de arriba, sin consulta aparte — ya trae todo lo
-  // necesario (fecha y monto).
-  const ventasMes = ventas.filter((v) => diaDeColombia(v.fecha).slice(0, 7) === mesActual);
-  const totalVendidoMes = ventasMes.reduce((suma, v) => suma + Number(v.monto), 0);
-
   // ---- Utilidad neta del mes ----
-  // Con "todos los puntos" la vista trae una fila por punto — se suman para
-  // tener la utilidad combinada del mes, igual que antes de tener puntos.
-  const resultados = (resultadosData ?? []) as { mes: string; utilidad_neta: number }[];
-  const utilidadNetaMes = resultados
-    .filter((f) => f.mes.slice(0, 7) === mesActual)
-    .reduce((suma, f) => suma + Number(f.utilidad_neta), 0);
+  // Con "todos los puntos" la función ya suma todos los puntos; con uno elegido, solo ese.
+  const utilidadNetaMes = Number(utilidadMesData ?? 0);
 
   // ---- Deudas pendientes, con cuándo vencen ----
   const pasivos = (pasivosData ?? []) as {
@@ -194,24 +199,14 @@ export default async function ResumenPage() {
     });
 
   // ---- Promociones activas ----
-  // Se pide aparte (no en el Promise.all de arriba) porque depende de saber
-  // primero cuáles promociones están activas — vista_efectividad_promociones
-  // trae cuántas ventas ha generado cada una hasta ahora.
+  // vista_efectividad_promociones trae cuántas ventas ha generado cada una hasta ahora (se
+  // pidió en la misma tanda de arriba, para las vigentes de la empresa).
   const promocionesActivas = (promocionesData ?? []) as {
     id: string;
     nombre: string;
     tipo_promocion: string;
     fecha_fin: string;
   }[];
-
-  const idsPromocionesActivas = promocionesActivas.map((p) => p.id);
-  const { data: efectividadData } =
-    idsPromocionesActivas.length > 0
-      ? await supabase
-          .from("vista_efectividad_promociones")
-          .select("promocion_id, ventas_con_este_descuento")
-          .in("promocion_id", idsPromocionesActivas)
-      : { data: [] };
 
   const ventasPorPromocion = new Map(
     (efectividadData ?? []).map((e) => [e.promocion_id, e.ventas_con_este_descuento]),
@@ -227,8 +222,6 @@ export default async function ResumenPage() {
     ),
   }));
 
-  const logoUrl = await firmarFotoUrl(supabase, empresa?.logo_path ?? null, "empresas-logos");
-
   const fechaLegible = primeraMayuscula(
     new Date().toLocaleDateString("es-CO", {
       timeZone: "America/Bogota",
@@ -243,7 +236,7 @@ export default async function ResumenPage() {
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-lg font-semibold text-gray-900">
-            Hola, {empresa?.nombre ?? "bienvenido"}
+            Hola, {perfil.empresas?.nombre ?? "bienvenido"}
           </h1>
           <p className="text-sm text-gray-400">{fechaLegible}</p>
         </div>
@@ -255,26 +248,34 @@ export default async function ResumenPage() {
           {tieneVentas && (
             <div className="rounded-xl border border-gray-200 p-4">
               <h2 className="mb-3 text-sm font-semibold text-gray-900">Ventas de hoy</h2>
-              <div className="flex items-baseline gap-2">
-                <p className="text-2xl font-semibold text-gray-900">{formatoMoneda(totalVendidoHoy)}</p>
-              </div>
-              <p className="text-xs text-gray-400">{totalVentasHoy} venta(s) hoy</p>
-              {diferenciaPromedio !== null ? (
-                <p
-                  className={`mt-2 text-xs font-medium ${
-                    diferenciaPromedio > 0
-                      ? "text-green-600"
-                      : diferenciaPromedio < 0
-                        ? "text-red-600"
-                        : "text-gray-400"
-                  }`}
-                >
-                  {diferenciaPromedio > 0 && `▲ ${diferenciaPromedio}% sobre el promedio`}
-                  {diferenciaPromedio < 0 && `▼ ${Math.abs(diferenciaPromedio)}% bajo el promedio`}
-                  {diferenciaPromedio === 0 && "Igual al promedio"}
+              {ventasResumenError ? (
+                <p className="text-xs text-red-600">
+                  No se pudieron calcular las ventas: {ventasResumenError.message}
                 </p>
               ) : (
-                <p className="mt-2 text-xs text-gray-400">Aún no hay suficientes días para comparar</p>
+                <>
+                  <div className="flex items-baseline gap-2">
+                    <p className="text-2xl font-semibold text-gray-900">{formatoMoneda(totalVendidoHoy)}</p>
+                  </div>
+                  <p className="text-xs text-gray-400">{totalVentasHoy} venta(s) hoy</p>
+                  {diferenciaPromedio !== null ? (
+                    <p
+                      className={`mt-2 text-xs font-medium ${
+                        diferenciaPromedio > 0
+                          ? "text-green-600"
+                          : diferenciaPromedio < 0
+                            ? "text-red-600"
+                            : "text-gray-400"
+                      }`}
+                    >
+                      {diferenciaPromedio > 0 && `▲ ${diferenciaPromedio}% sobre el promedio`}
+                      {diferenciaPromedio < 0 && `▼ ${Math.abs(diferenciaPromedio)}% bajo el promedio`}
+                      {diferenciaPromedio === 0 && "Igual al promedio"}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs text-gray-400">Aún no hay suficientes días para comparar</p>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -282,21 +283,35 @@ export default async function ResumenPage() {
           {tieneVentas && (
             <div className="rounded-xl border border-gray-200 p-4">
               <h2 className="mb-3 text-sm font-semibold text-gray-900">Ventas de este mes</h2>
-              <p className="text-2xl font-semibold text-gray-900">{formatoMoneda(totalVendidoMes)}</p>
-              <p className="text-xs text-gray-400">{ventasMes.length} venta(s) en {mesActual}</p>
+              {ventasResumenError ? (
+                <p className="text-xs text-red-600">
+                  No se pudieron calcular las ventas: {ventasResumenError.message}
+                </p>
+              ) : (
+                <>
+                  <p className="text-2xl font-semibold text-gray-900">{formatoMoneda(totalVendidoMes)}</p>
+                  <p className="text-xs text-gray-400">{totalVentasMes} venta(s) en {mesActual}</p>
+                </>
+              )}
             </div>
           )}
 
           {tienePyg && (
             <div className="rounded-xl border border-gray-200 p-4">
               <h2 className="mb-3 text-sm font-semibold text-gray-900">Utilidad neta del mes</h2>
-              <p
-                className={`text-2xl font-semibold ${
-                  utilidadNetaMes >= 0 ? "text-gray-900" : "text-red-600"
-                }`}
-              >
-                {formatoMoneda(utilidadNetaMes)}
-              </p>
+              {utilidadMesError ? (
+                <p className="text-xs text-red-600">
+                  No se pudo calcular la utilidad: {utilidadMesError.message}
+                </p>
+              ) : (
+                <p
+                  className={`text-2xl font-semibold ${
+                    utilidadNetaMes >= 0 ? "text-gray-900" : "text-red-600"
+                  }`}
+                >
+                  {formatoMoneda(utilidadNetaMes)}
+                </p>
+              )}
               <p className="text-xs text-gray-400">Deudas pendientes: {formatoMoneda(totalPendiente)}</p>
             </div>
           )}

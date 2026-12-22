@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getPerfilActual } from "@/lib/empresa";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { etiquetaUnidad } from "@/lib/unidades";
@@ -52,16 +53,12 @@ export default async function FichaProductoPage({
   const { id } = await params;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
 
-  // Ninguna de las tres depende de las otras — todas solo necesitan el
-  // usuario o el id de la ruta, así que salen juntas en vez de una detrás
-  // de otra.
-  const [{ data: perfil }, { data: item }, { data: recetaData }] = await Promise.all([
-    supabase.from("perfiles").select("empresa_id").eq("id", user.id).single(),
+  // Ninguna de las tres depende de las otras, así que salen juntas. El perfil (y con él la
+  // sesión) es el compartido de esta petición — ya lo está leyendo el layout — y va EN esta
+  // misma tanda, no antes: esperarlo primero agregaría un viaje a la base de datos.
+  const [perfil, { data: item }, { data: recetaData }] = await Promise.all([
+    getPerfilActual(),
     supabase
       .from("inventario_items")
       .select(
@@ -77,8 +74,9 @@ export default async function FichaProductoPage({
       .eq("item_resultante_id", id),
   ]);
 
+  if (!perfil) redirect("/login");
   if (!item) notFound();
-  if (!perfil?.empresa_id) notFound();
+  if (!perfil.empresa_id) notFound();
 
   const proveedor = Array.isArray(item.proveedor) ? item.proveedor[0] : item.proveedor;
   const receta = (recetaData ?? []) as unknown as RecetaFila[];

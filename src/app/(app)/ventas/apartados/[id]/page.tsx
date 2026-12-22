@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getPerfilActual } from "@/lib/empresa";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { ahoraFecha, diferenciaEnDias, formatoDiaCorto } from "@/lib/fecha";
@@ -12,13 +13,12 @@ export default async function ApartadoPage({
   const { id } = await params;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
 
-  // Ninguna depende de otra — las tres solo necesitan el id de la ruta.
-  const [{ data: apartado }, { data: items }, { data: abonos }] = await Promise.all([
+  // Ninguna depende de otra — las tres consultas solo necesitan el id de la ruta. El perfil (y con
+  // él la sesión) es el compartido de esta petición — ya lo está leyendo el layout — y va EN esta
+  // misma tanda, no antes: esperarlo primero agregaría un viaje a la base de datos.
+  const [perfil, { data: apartado }, { data: items }, { data: abonos }] = await Promise.all([
+    getPerfilActual(),
     supabase
       .from("apartados")
       .select(
@@ -33,6 +33,7 @@ export default async function ApartadoPage({
     supabase.from("apartados_abonos").select("id, monto, fecha").eq("apartado_id", id).order("fecha", { ascending: false }),
   ]);
 
+  if (!perfil) redirect("/login");
   if (!apartado) notFound();
 
   function formatoMoneda(valor: number) {

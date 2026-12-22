@@ -24,40 +24,50 @@ export default async function CuentaPage({
   if (!perfil) redirect("/login");
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
-  let suscripcion: {
+  const empresaId = perfil.empresa_id;
+  const esAdministrador = perfil.rol_empresa === "administrador";
+
+  // El correo de la sesión, la suscripción y el método de pago no dependen uno de otro: salen
+  // juntos (antes eran tres viajes seguidos a la base de datos).
+  const [
+    {
+      data: { user },
+    },
+    { data: suscripcionData },
+    { data: metodoData },
+  ] = await Promise.all([
+    supabase.auth.getUser(),
+    empresaId && esAdministrador
+      ? supabase
+          .from("suscripciones")
+          .select("estado, fecha_fin_prueba, monto_mensual")
+          .eq("empresa_id", empresaId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    empresaId && esAdministrador
+      ? supabase
+          .from("metodos_pago")
+          .select("metodo_marca, metodo_ultimos_digitos, titular")
+          .eq("empresa_id", empresaId)
+          .eq("es_predeterminado", true)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const suscripcion: {
     estado: string;
     fecha_fin_prueba: string;
     monto_mensual: number;
-  } | null = null;
+  } | null = suscripcionData;
 
-  let metodoPredeterminado: {
+  const metodoPredeterminado: {
     metodo_marca: string | null;
     metodo_ultimos_digitos: string | null;
     titular: string | null;
-  } | null = null;
-
-  if (perfil.empresa_id && perfil.rol_empresa === "administrador") {
-    const { data } = await supabase
-      .from("suscripciones")
-      .select("estado, fecha_fin_prueba, monto_mensual")
-      .eq("empresa_id", perfil.empresa_id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    suscripcion = data;
-
-    const { data: metodo } = await supabase
-      .from("metodos_pago")
-      .select("metodo_marca, metodo_ultimos_digitos, titular")
-      .eq("empresa_id", perfil.empresa_id)
-      .eq("es_predeterminado", true)
-      .maybeSingle();
-    metodoPredeterminado = metodo;
-  }
+  } | null = metodoData;
 
   const diasDePrueba = suscripcion
     ? Math.max(

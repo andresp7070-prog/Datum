@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getPerfilActual } from "@/lib/empresa";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { VentasTabs } from "../../ventas-tabs";
@@ -11,14 +12,12 @@ import { NuevaDevolucionForm, type ItemCatalogo } from "./nueva-devolucion-form"
 // avisa en el formulario).
 async function cargarCatalogo(
   supabase: SupabaseClient,
-  userId: string,
-): Promise<{ catalogo: ItemCatalogo[]; error: string | null }> {
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("empresa_id")
-    .eq("id", userId)
-    .single();
-  if (!perfil?.empresa_id) return { catalogo: [], error: null };
+): Promise<{ sinPerfil: boolean; catalogo: ItemCatalogo[]; error: string | null }> {
+  // El perfil (y con él la sesión y la empresa) es el compartido de esta petición — ya lo está
+  // leyendo el layout —, en vez de pedir uno propio a la base de datos.
+  const perfil = await getPerfilActual();
+  if (!perfil) return { sinPerfil: true, catalogo: [], error: null };
+  if (!perfil.empresa_id) return { sinPerfil: false, catalogo: [], error: null };
 
   const { data, error } = await supabase
     .from("inventario_items")
@@ -26,9 +25,10 @@ async function cargarCatalogo(
     .eq("empresa_id", perfil.empresa_id)
     .eq("tipo", "producto")
     .order("nombre");
-  if (error) return { catalogo: [], error: error.message };
+  if (error) return { sinPerfil: false, catalogo: [], error: error.message };
 
   return {
+    sinPerfil: false,
     catalogo: (data ?? []).map((item) => ({
       id: item.id as string,
       nombre: item.nombre as string,
@@ -46,21 +46,19 @@ export default async function NuevaDevolucionPage({
   const { ventaId, numero } = await searchParams;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
 
-  // Ninguna de las dos depende de la otra.
-  const [resultadoVenta, { catalogo, error: errorCatalogo }] = await Promise.all([
+  // Ninguna de las dos depende de la otra. La búsqueda de la venta (la cadena más larga) arranca
+  // de una vez, sin esperar al perfil: esperarlo primero agregaría un viaje a la base de datos.
+  const [resultadoVenta, { sinPerfil, catalogo, error: errorCatalogo }] = await Promise.all([
     ventaId || numero
       ? buscarVentaParaDevolucion({
           ventaId,
           numeroVenta: numero ? Number(numero) : undefined,
         })
       : Promise.resolve(null),
-    cargarCatalogo(supabase, user.id),
+    cargarCatalogo(supabase),
   ]);
+  if (sinPerfil) redirect("/login");
 
   return (
     <div>

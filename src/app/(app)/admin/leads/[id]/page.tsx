@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { requerirAdmin } from "@/lib/empresa";
+import { getPerfilActual, requerirAdmin } from "@/lib/empresa";
 import { createClient } from "@/lib/supabase/server";
 import { formatoFechaHora } from "@/lib/fecha";
 import { CambiarEtapa } from "./cambiar-etapa";
@@ -34,7 +34,7 @@ export default async function FichaLeadPage({
   const [
     { data: lead },
     { data: responsables },
-    { data: perfilAdmin },
+    perfilAdmin,
     { data: calificacionData },
     { data: etapas },
     { data: camposGenerales },
@@ -53,9 +53,8 @@ export default async function FichaLeadPage({
     // "Módulos de interés" usa el catálogo real de Inventario de la empresa
     // propia del admin (si la tiene y la tiene activa) — no una lista fija.
     // Ver CLAUDE.md, sección de datos de calificación de un lead.
-    user
-      ? supabase.from("perfiles").select("empresa_id, empresas ( modulos_activos )").eq("id", user.id).single()
-      : Promise.resolve({ data: null }),
+    // Es el perfil compartido de esta petición (ya lo lee el layout): no se pide otra vez.
+    getPerfilActual(),
     // La calificación ya no se pone a mano — se calcula sola según el valor
     // de venta que generó el lead (ver vista_calificacion_leads_datum).
     supabase.from("vista_calificacion_leads_datum").select("calificacion_automatica").eq("lead_id", id).maybeSingle(),
@@ -86,7 +85,7 @@ export default async function FichaLeadPage({
   const googleConectado = Boolean(integracion);
   const eventosCalendar = eventos ?? [];
 
-  const empresaAdminInfo = perfilAdmin?.empresas as unknown as { modulos_activos: string[] } | null;
+  const modulosAdmin = perfilAdmin?.empresas?.modulos_activos;
 
   // Igual criterio que en la ficha del cliente: se muestran los campos de
   // la etapa actual del lead y de todas las anteriores.
@@ -98,7 +97,7 @@ export default async function FichaLeadPage({
   // Segunda tanda: dependen de resultados de la primera (perfilAdmin,
   // etapas + lead), también en paralelo entre sí.
   const [{ data: serviciosDisponibles }, { data: camposDefinidos }] = await Promise.all([
-    perfilAdmin?.empresa_id && empresaAdminInfo?.modulos_activos?.includes("inventario")
+    perfilAdmin?.empresa_id && modulosAdmin?.includes("inventario")
       ? supabase.from("inventario_items").select("id, nombre").eq("empresa_id", perfilAdmin.empresa_id).order("nombre")
       : Promise.resolve({ data: null as { id: string; nombre: string }[] | null }),
     etapaIdsHastaAhora.length > 0

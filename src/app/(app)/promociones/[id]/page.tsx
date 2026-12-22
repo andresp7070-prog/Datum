@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getPerfilActual } from "@/lib/empresa";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { ahoraFecha } from "@/lib/fecha";
@@ -54,13 +55,12 @@ export default async function PromocionDetallePage({
   const { id } = await params;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
 
-  // Ninguna depende de la otra — ambas solo necesitan el id de la ruta.
-  const [{ data }, { data: efectividadData }] = await Promise.all([
+  // Ninguna depende de la otra — las dos consultas solo necesitan el id de la ruta. El perfil (y
+  // con él la sesión) es el compartido de esta petición — ya lo está leyendo el layout — y va EN
+  // esta misma tanda, no antes: esperarlo primero agregaría un viaje a la base de datos.
+  const [perfil, { data }, { data: efectividadData }] = await Promise.all([
+    getPerfilActual(),
     supabase
       .from("promociones")
       .select(
@@ -77,6 +77,7 @@ export default async function PromocionDetallePage({
       .single(),
   ]);
 
+  if (!perfil) redirect("/login");
   if (!data) notFound();
   const promocion = data as unknown as Promocion;
   const efectividad = efectividadData as Efectividad | null;

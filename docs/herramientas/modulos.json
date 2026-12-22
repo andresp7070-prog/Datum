@@ -1,0 +1,1181 @@
+{
+  "_nota": "Datos que usa actualizar_mapas.py para armar los README, las conexiones, las integraciones, los cambios y el mapa de impacto de cada módulo. Se edita a mano: nombre, grupo, descripción, estado, vínculos entre módulos (depende_de / afecta_a), avisos (cuidado), historial de credenciales (SIN valores) y los dueños de cada tabla, vista y función (propietarios). Lo que el código sí dice solo (pantallas, tablas que lee o escribe, variables de entorno, imports, historial de git) lo calcula el script. Un archivo de código tiene UN solo dueño: el módulo con el prefijo más largo en rutas_prefijos o codigo_extra; lo que nadie reclama es de la plataforma.",
+  "modulos": [
+    {
+      "slug": "resumen",
+      "nombre": "Resumen",
+      "descripcion": "La primera pantalla al entrar: una foto rápida del negocio HOY — ventas de hoy y del mes (con la comparación contra el promedio de los días anteriores), utilidad neta del mes, deudas por vencer, inventario por agotarse y promociones activas. Cada tarjeta solo aparece si la empresa tiene ese módulo activo.",
+      "estado": "Construido. Las cifras de ventas y la utilidad del mes las suman dos funciones de la base de datos (resumen_ventas, utilidad_neta_mes) — pendiente de correr el SQL en las dos bases (ver pendientes de plataforma).",
+      "rutas_prefijos": [
+        "src/app/(app)/resumen/"
+      ],
+      "codigo_extra": [],
+      "depende_de": [
+        {
+          "modulo": "ventas",
+          "como": "ventas de hoy, del mes y promedio diario (función resumen_ventas sobre `ventas`)."
+        },
+        {
+          "modulo": "pyg",
+          "como": "utilidad neta del mes (función utilidad_neta_mes) y las deudas (`pasivos`)."
+        },
+        {
+          "modulo": "inventario",
+          "como": "productos agotados o por agotarse, cruzando `inventario_items` con `vista_velocidad_ventas`."
+        },
+        {
+          "modulo": "promociones",
+          "como": "promociones vigentes y cuántas ventas generó cada una (`vista_efectividad_promociones`)."
+        },
+        {
+          "modulo": "cuenta-y-sesion",
+          "como": "usa el perfil compartido (getPerfilActual): nombre y logo de la empresa, módulos activos, punto de venta elegido."
+        }
+      ],
+      "afecta_a": [],
+      "cuidado": [
+        "Si cambia cómo se guarda `ventas.monto`, `ventas.anulada` o la fecha de una venta, cambian las cifras de esta pantalla (y las de Ventas, P y G y Panel de control).",
+        "No volver a bajar todas las ventas a la pantalla para sumarlas: Supabase corta en 1.000 filas sin avisar (ya pasó: mostraba cifras de un pedazo de las ventas)."
+      ],
+      "grupo": "Medir y decidir",
+      "corto": "Resumen",
+      "una_linea": "La primera pantalla: una foto del negocio de hoy (ventas, utilidad, deudas, inventario y promociones)."
+    },
+    {
+      "slug": "ventas",
+      "nombre": "Ventas",
+      "descripcion": "Registrar una venta en una sola pantalla (cliente + productos + descuento + cupón + factura electrónica opcional), ver el historial con filtros y paginado, descargar el CSV y ver las proyecciones. `registrar_venta()` hace todo en una sola operación: busca o crea el cliente en el CRM, crea la venta, agrega cada línea y descuenta el inventario.",
+      "estado": "Construido (módulo de pago). Devoluciones, Apartados e Importar viven dentro de Ventas como pestañas pero tienen su propia carpeta.",
+      "rutas_prefijos": [
+        "src/app/(app)/ventas/"
+      ],
+      "rutas_excluir": [
+        "src/app/(app)/ventas/devoluciones/",
+        "src/app/(app)/ventas/apartados/",
+        "src/app/(app)/ventas/importar/"
+      ],
+      "codigo_extra": [],
+      "depende_de": [
+        {
+          "modulo": "inventario",
+          "como": "el catálogo (`inventario_items`), el precio sugerido y el descuento de stock al guardar (trigger descontar_inventario)."
+        },
+        {
+          "modulo": "crm",
+          "como": "busca al cliente o lo crea, y lo pasa a la etapa de cierre; los cupones del cliente salen de su ficha."
+        },
+        {
+          "modulo": "promociones",
+          "como": "promociones vigentes que se aplican como descuento en cada línea."
+        },
+        {
+          "modulo": "facturacion-electronica",
+          "como": "el check \"Facturar electrónicamente\" (solo si la empresa lo tiene activo) emite la factura DIAN después de guardar la venta."
+        },
+        {
+          "modulo": "devoluciones-y-garantias",
+          "como": "los cupones (`cupones`) se gastan al registrar la venta."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "inventario",
+          "como": "cada línea de un producto baja el stock (FIFO por lotes); deshacer o anular una venta lo devuelve."
+        },
+        {
+          "modulo": "pyg",
+          "como": "`ventas.monto` es el ingreso y `ventas_items.costo_unitario` el costo de ventas — todo el Estado de P y G sale de acá."
+        },
+        {
+          "modulo": "panel-de-control",
+          "como": "casi todas las gráficas salen de ventas y sus líneas."
+        },
+        {
+          "modulo": "resumen",
+          "como": "ventas de hoy y del mes."
+        },
+        {
+          "modulo": "crm",
+          "como": "el perfil de compra y la calificación de cada cliente se calculan con sus ventas."
+        },
+        {
+          "modulo": "devoluciones-y-garantias",
+          "como": "una devolución se registra contra una venta y puede crear un cupón."
+        },
+        {
+          "modulo": "facturacion-electronica",
+          "como": "una venta facturada no se puede anular si tiene devoluciones, y viceversa."
+        }
+      ],
+      "cuidado": [
+        "`registrar_venta()` es UNA operación: nunca reemplazarla por varias llamadas desde la pantalla (si algo falla, no debe quedar información a medias).",
+        "Si cambia la forma de `ventas` o `ventas_items`, revisar las 13 vistas, el importador histórico, apartados (crea ventas al resolverse) y la factura electrónica (recalcula los ítems con el mismo IVA).",
+        "Toda consulta que pueda traer más de 1.000 filas debe paginarse o sumarse en SQL (ver plataforma/base-de-datos-y-seguridad)."
+      ],
+      "grupo": "Vender",
+      "corto": "Ventas",
+      "una_linea": "Registrar una venta en una sola pantalla, ver el historial, descargarlo y proyectar."
+    },
+    {
+      "slug": "crm",
+      "nombre": "CRM",
+      "descripcion": "Directorio de clientes, ficha de cada cliente (perfil de compra, calificación automática de 0 a 5 estrellas, historial de compras, cupones) y, solo para las empresas en modo `leads`, embudo de etapas personalizable con campos por etapa, interacciones, historial de cambios y seguimiento con Google Calendar.",
+      "estado": "Construido (módulo de pago). Dos modos separados: `ventas` (por defecto, sin etapas) y `leads` (con embudo). El CRM de leads se revisa después del de ventas.",
+      "rutas_prefijos": [
+        "src/app/(app)/crm/"
+      ],
+      "codigo_extra": [
+        "src/lib/historial.ts"
+      ],
+      "depende_de": [
+        {
+          "modulo": "ventas",
+          "como": "historial de compras, perfil de compra y calificación salen de `ventas` y `ventas_items`."
+        },
+        {
+          "modulo": "devoluciones-y-garantias",
+          "como": "la sección \"Cupones\" de la ficha lista los cupones del cliente."
+        },
+        {
+          "modulo": "landing-y-agendamiento",
+          "como": "\"Agendar seguimiento\" usa la conexión de Google Calendar de cada persona."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "ventas",
+          "como": "Agregar venta busca clientes aquí y crea el contacto si no existe."
+        },
+        {
+          "modulo": "panel-de-control",
+          "como": "la sección de CRM (clientes nuevos vs. recurrentes, promedio por cliente) lee `vista_perfil_cliente` y las ventas por cliente."
+        },
+        {
+          "modulo": "promociones",
+          "como": "las promociones de fidelidad cuentan las compras de cada cliente."
+        }
+      ],
+      "cuidado": [
+        "En modo `ventas` NO se muestra la etapa del cliente ni las interacciones (decisión de Andrés, 2026-12-17 y 2026-12-21); por dentro `crm_contactos.etapa_id` se sigue guardando.",
+        "`vista_perfil_cliente` y `vista_calificacion_clientes` son pesadas con muchas ventas: se reescribieron el 2026-12-22 (ver plataforma/velocidad-y-rendimiento)."
+      ],
+      "grupo": "Vender",
+      "corto": "CRM",
+      "una_linea": "Clientes, su ficha con perfil de compra y calificación, y (solo en modo leads) el embudo de etapas."
+    },
+    {
+      "slug": "inventario",
+      "nombre": "Inventario",
+      "descripcion": "Catálogo único de productos y servicios (`inventario_items`), stock con lotes y costo, reabastecer, trasvase, recetas de productos compuestos, proveedores, dotación a empleados y proyecciones de cuánto dura el stock. Los servicios no manejan stock.",
+      "estado": "Construido (módulo de pago).",
+      "rutas_prefijos": [
+        "src/app/(app)/inventario/"
+      ],
+      "rutas_excluir": [
+        "src/app/(app)/inventario/importar/"
+      ],
+      "codigo_extra": [
+        "src/lib/inventario.ts",
+        "src/lib/unidades.ts",
+        "src/lib/fotos.ts",
+        "src/lib/imagenes.ts",
+        "src/lib/proveedores.ts",
+        "src/lib/ejemplos-negocio.ts"
+      ],
+      "depende_de": [
+        {
+          "modulo": "ventas",
+          "como": "la velocidad de venta (`vista_velocidad_ventas`) alimenta las proyecciones y el aviso de \"por agotarse\"."
+        },
+        {
+          "modulo": "nomina",
+          "como": "la dotación se entrega a un empleado real (`inventario_movimientos.empleado_id`)."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "ventas",
+          "como": "Agregar venta valida y descuenta stock; sin el módulo Inventario se vende escribiendo el producto a mano."
+        },
+        {
+          "modulo": "pyg",
+          "como": "reabastecer registra solo el gasto de la compra (trigger registrar_gasto_compra) en `finanzas_movimientos`."
+        },
+        {
+          "modulo": "resumen",
+          "como": "tarjeta \"Inventario por agotarse\"."
+        },
+        {
+          "modulo": "devoluciones-y-garantias",
+          "como": "una devolución en buen estado vuelve al inventario como un lote nuevo."
+        },
+        {
+          "modulo": "apartados",
+          "como": "un apartado separa la prenda del inventario disponible (si la empresa tiene inventario)."
+        },
+        {
+          "modulo": "promociones",
+          "como": "las promociones aplican a productos o categorías del catálogo."
+        }
+      ],
+      "cuidado": [
+        "Un servicio nunca debe recibir stock (ya se corrigió en devoluciones y en anular).",
+        "Las fotos de producto ya no se pueden subir (por el costo de Storage); las que existían se siguen mostrando."
+      ],
+      "grupo": "Vender",
+      "corto": "Inventario",
+      "una_linea": "Productos y servicios, stock con lotes, recetas, proveedores y proyecciones."
+    },
+    {
+      "slug": "pyg",
+      "nombre": "Estado de pérdidas y ganancias (P y G)",
+      "descripcion": "Utilidad neta del período (ingresos por ventas − costo de ventas + otros ingresos − gastos), gastos e ingresos manuales, deudas (pasivos) con sus abonos y proyecciones por mes, trimestre, semestre y año. Criterio de caja: crear una deuda no genera gasto; el gasto es cada abono real.",
+      "estado": "Construido (módulo de pago).",
+      "rutas_prefijos": [
+        "src/app/(app)/pyg/"
+      ],
+      "codigo_extra": [],
+      "depende_de": [
+        {
+          "modulo": "ventas",
+          "como": "ingresos (`ventas.monto`) y costo de ventas (líneas con su costo congelado)."
+        },
+        {
+          "modulo": "nomina",
+          "como": "al marcar un período de nómina como pagado se crean gastos de nómina, aportes patronales y prestaciones sociales."
+        },
+        {
+          "modulo": "inventario",
+          "como": "cada reabastecimiento crea el gasto de la compra."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "resumen",
+          "como": "utilidad neta del mes y deudas por vencer."
+        },
+        {
+          "modulo": "panel-de-control",
+          "como": "utilidad neta por mes y rendimiento."
+        }
+      ],
+      "cuidado": [
+        "Hoy una devolución con reembolso o cupón NO resta nada de P y G (decisión pendiente de Andrés; Oficina recomienda reconocerla — ver devoluciones-y-garantias/pendientes).",
+        "El pago real de la prima o las cesantías NUNCA se registra aparte en Gastos: ya se reconoció mes a mes al pagar cada nómina (sería contarlo dos veces)."
+      ],
+      "grupo": "Medir y decidir",
+      "corto": "P y G",
+      "una_linea": "Cuánto se ganó: ingresos − costos − gastos, con deudas y proyecciones."
+    },
+    {
+      "slug": "nomina",
+      "nombre": "Nómina",
+      "descripcion": "Empleados de planta con sueldo fijo (mensual o quincenal): generar un período, marcarlo pagado, desprendible por empleado, aportes patronales, prestaciones sociales acumuladas, vacaciones y liquidación al terminar el contrato (con indemnización para contrato indefinido).",
+      "estado": "Fase 1 y fase 2 construidas. Falta mandar el desprendible por correo (a propósito).",
+      "rutas_prefijos": [
+        "src/app/(app)/nomina/"
+      ],
+      "codigo_extra": [],
+      "depende_de": [
+        {
+          "modulo": "plataforma",
+          "como": "`nomina_parametros_legales` (salario mínimo y auxilio de transporte por año) hay que agregarla a mano cada enero."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "pyg",
+          "como": "marcar un período como pagado crea los gastos reales (nómina, aportes patronales, prestaciones sociales)."
+        },
+        {
+          "modulo": "inventario",
+          "como": "la dotación entregada queda ligada a un empleado."
+        },
+        {
+          "modulo": "panel-de-control",
+          "como": "sección de nómina (gasto en sueldos, aportes, prestaciones)."
+        }
+      ],
+      "cuidado": [
+        "Las prestaciones (cesantías, intereses, prima) se reconocen por causación, no por caja — única excepción a la regla de caja del P y G.",
+        "`generar_nomina()` falla con un mensaje claro si falta la fila del año en `nomina_parametros_legales`."
+      ],
+      "grupo": "Personas",
+      "corto": "Nómina",
+      "una_linea": "Sueldo fijo, desprendibles, aportes patronales, prestaciones, vacaciones y liquidación."
+    },
+    {
+      "slug": "promociones",
+      "nombre": "Promociones y descuentos",
+      "descripcion": "Cuatro tipos de campaña (descuento por porcentaje, descuento fijo, 2x1, lleve X gratis; más fidelidad) con fecha de inicio y fin, su desempeño (ventas que la usaron, ticket promedio, dinero regalado) y la lista de cupones de clientes con su estado.",
+      "estado": "Construido (módulo de pago).",
+      "rutas_prefijos": [
+        "src/app/(app)/promociones/"
+      ],
+      "codigo_extra": [],
+      "depende_de": [
+        {
+          "modulo": "ventas",
+          "como": "el desempeño se calcula con `ventas_items.promocion_id` y `descuento_aplicado`."
+        },
+        {
+          "modulo": "devoluciones-y-garantias",
+          "como": "la lista \"Cupones de clientes\" muestra los cupones que nacen de devoluciones."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "ventas",
+          "como": "Agregar venta ofrece las promociones vigentes (solo si la empresa tiene Inventario)."
+        },
+        {
+          "modulo": "resumen",
+          "como": "tarjeta de promociones activas."
+        }
+      ],
+      "cuidado": [
+        "Hoy ninguna pantalla crea cupones que no sean de devolución (los de iniciativa se crearían aquí; la regla de uso ya existe en la base de datos)."
+      ],
+      "grupo": "Vender",
+      "corto": "Promociones",
+      "una_linea": "Campañas de descuento, 2x1 y «lleve X gratis», su desempeño y los cupones de los clientes."
+    },
+    {
+      "slug": "panel-de-control",
+      "nombre": "Panel de control (Insights)",
+      "descripcion": "Cuadrícula de gráficas por módulo activo (Ventas, Inventario, CRM, Nómina) con filtros que se suman haciendo clic (período, día de la semana, producto, categoría, hora) y comparación automática contra el período anterior. Es análisis a fondo; el Resumen es la foto rápida.",
+      "estado": "Construido. El motor de anomalías se quitó (tres intentos fallidos; no reconstruir sin que Andrés lo pida).",
+      "rutas_prefijos": [
+        "src/app/(app)/insights/"
+      ],
+      "codigo_extra": [],
+      "depende_de": [
+        {
+          "modulo": "ventas",
+          "como": "vistas de ventas por día, resumen de ventas y utilidad por producto y categoría."
+        },
+        {
+          "modulo": "pyg",
+          "como": "utilidad neta por mes (`vista_estado_resultados`)."
+        },
+        {
+          "modulo": "crm",
+          "como": "clientes nuevos vs. recurrentes (`vista_perfil_cliente`)."
+        },
+        {
+          "modulo": "nomina",
+          "como": "gasto en sueldos, aportes y prestaciones de los períodos pagados."
+        },
+        {
+          "modulo": "inventario",
+          "como": "categorías y productos con más ventas, margen por producto."
+        }
+      ],
+      "afecta_a": [],
+      "cuidado": [
+        "Con cualquier filtro activo recalcula todo desde `ventas_items` en crudo (sin pasar por las vistas) y esa lectura se corta a 1.000 filas — pendiente de pasar a SQL (ver plataforma/pendientes).",
+        "Una nota débito sube `ventas.monto` pero no aparece desglosada por producto, día u hora."
+      ],
+      "grupo": "Medir y decidir",
+      "corto": "Panel de control",
+      "una_linea": "Gráficas por módulo, con filtros que se suman haciendo clic y comparación con el período anterior."
+    },
+    {
+      "slug": "devoluciones-y-garantias",
+      "nombre": "Devoluciones y garantías (con cupones)",
+      "descripcion": "Un solo flujo para \"el cliente se arrepintió\" y \"el producto vino defectuoso\": desde la venta se registra y se resuelve en un solo botón (reembolso, cambio de producto o cupón), el inventario vuelve si el producto está en buen estado y, si la venta tiene factura electrónica, se emite sola la nota crédito parcial. Un cupón es crédito a favor del cliente para una compra futura.",
+      "estado": "Construido. Vive como pestaña dentro de Ventas, no como módulo propio en `modulos_activos`. La nota crédito por devolución está en producción pero sin probar con Factus real.",
+      "rutas_prefijos": [
+        "src/app/(app)/ventas/devoluciones/"
+      ],
+      "codigo_extra": [
+        "src/lib/devoluciones.ts",
+        "src/lib/tope-devolucion.ts",
+        "src/lib/nota-credito-devolucion.ts",
+        "src/lib/cupones.ts"
+      ],
+      "depende_de": [
+        {
+          "modulo": "ventas",
+          "como": "se registra contra una venta y usa sus líneas y precios; una venta anulada no se puede devolver."
+        },
+        {
+          "modulo": "inventario",
+          "como": "lo devuelto en buen estado entra como lote nuevo (resolver_devolucion)."
+        },
+        {
+          "modulo": "facturacion-electronica",
+          "como": "si la venta tiene factura validada, se emite la nota crédito parcial ANTES de aceptar la devolución."
+        },
+        {
+          "modulo": "crm",
+          "como": "un cupón solo se puede crear si la venta tiene un cliente del CRM."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "ventas",
+          "como": "el cupón se gasta en Agregar venta; el Historial marca las ventas con devoluciones."
+        },
+        {
+          "modulo": "crm",
+          "como": "la sección \"Cupones\" de la ficha del cliente."
+        },
+        {
+          "modulo": "promociones",
+          "como": "la lista de cupones de clientes."
+        },
+        {
+          "modulo": "pyg",
+          "como": "HOY no resta nada (pendiente de decisión)."
+        }
+      ],
+      "cuidado": [
+        "Una venta que usó un cupón NO se reembolsa en dinero por partes (solo cupón nuevo o cambio); la excepción es una devolución total y la garantía (la ley deja elegir al cliente).",
+        "Cada unidad de una venta se devuelve UNA sola vez (pendientes y aceptadas cuentan; las rechazadas no).",
+        "Anular con nota crédito y devolver se excluyen entre sí."
+      ],
+      "grupo": "Vender",
+      "corto": "Devoluciones y garantías",
+      "una_linea": "Devolver o reclamar una garantía en un solo paso (reembolso, cambio o cupón), con nota crédito automática."
+    },
+    {
+      "slug": "apartados",
+      "nombre": "Apartados",
+      "descripcion": "Desarrollo a la medida de Manantial (tienda de ropa), no un módulo del producto: el cliente abona, la prenda se separa del inventario, tiene 30 días para completar el pago; si lo completa se convierte en venta, si no, lo abonado queda como ingreso y la prenda vuelve a estar disponible.",
+      "estado": "Construido. Se activa a mano con `empresas.permite_apartados`.",
+      "rutas_prefijos": [
+        "src/app/(app)/ventas/apartados/"
+      ],
+      "codigo_extra": [],
+      "depende_de": [
+        {
+          "modulo": "ventas",
+          "como": "al resolverse crea una venta real."
+        },
+        {
+          "modulo": "crm",
+          "como": "el cliente pasa a la etapa de cierre al resolverse."
+        },
+        {
+          "modulo": "inventario",
+          "como": "solo si la empresa tiene Inventario (Manantial no lo tiene: escribe el producto a mano)."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "ventas",
+          "como": "mientras está activo NO aparece en ningún reporte de ventas ni en P y G (criterio de caja)."
+        }
+      ],
+      "cuidado": [
+        "Nunca activar `inventario` en una empresa solo para que le aparezca el check de apartado: son interruptores independientes.",
+        "El vencimiento no corre en segundo plano: se revisa cada vez que alguien abre la pantalla de Apartados."
+      ],
+      "grupo": "Vender",
+      "corto": "Apartados",
+      "una_linea": "A la medida de Manantial: el cliente abona, se separa la prenda y tiene 30 días para completar el pago."
+    },
+    {
+      "slug": "facturacion-electronica",
+      "nombre": "Facturación electrónica (Factus)",
+      "descripcion": "Emitir facturas electrónicas ante la DIAN desde Agregar venta, anular con nota crédito, agregar notas débito y emitir la nota crédito parcial de una devolución, a través de Factus (proveedor tecnológico ya habilitado). Cada empresa necesita su PROPIA cuenta de Factus (una por NIT); las credenciales se guardan por empresa.",
+      "estado": "Construido y en uso con un cliente real. No es un módulo del catálogo ni cuenta contra el límite del plan: se activa por empresa y se cobra aparte ($99 por documento + certificado digital).",
+      "rutas_prefijos": [
+        "src/app/facturacion-electronica/",
+        "src/app/(app)/admin/clientes/[id]/factus/"
+      ],
+      "codigo_extra": [
+        "src/lib/factus.ts",
+        "src/lib/cupon-de-venta.ts"
+      ],
+      "depende_de": [
+        {
+          "modulo": "ventas",
+          "como": "factura una venta ya guardada (si Factus falla, la venta queda guardada igual)."
+        },
+        {
+          "modulo": "devoluciones-y-garantias",
+          "como": "emite la nota crédito parcial al aceptar una devolución con reembolso o cupón."
+        },
+        {
+          "modulo": "admin",
+          "como": "Andrés carga las credenciales de Factus de cada cliente desde /admin/clientes/[id]/factus."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "ventas",
+          "como": "el check de facturar, el botón \"Anular con nota crédito\", los enlaces \"Ver factura\" y \"Verificar ante la DIAN\" del Historial."
+        },
+        {
+          "modulo": "devoluciones-y-garantias",
+          "como": "bloquea anular una venta con devoluciones."
+        }
+      ],
+      "cuidado": [
+        "Las credenciales de Factus NUNCA van en este repositorio ni en variables de entorno: viven por empresa en `integraciones_factus` (solo admin; se leen con la llave de servicio).",
+        "El sandbox de Factus es una cuenta compartida con otros desarrolladores: una factura ajena sin validar la puede bloquear.",
+        "El total de la factura tiene que coincidir EXACTO con el que calcula Factus (IVA por línea con redondeo al par)."
+      ],
+      "grupo": "Cobrar y facturar",
+      "historial_credenciales": [
+        "2026-10-28: Factus elegido como proveedor tecnológico (se mencionó «Alanube» el 2026-11-03 y se confirmó que sigue siendo Factus).",
+        "2026-11-17: credenciales de sandbox de Factus obtenidas y probadas de punta a punta (login, rango de numeración, factura de prueba validada). Quedaron solo en el chat de esa sesión: nunca se guardaron en un archivo del repositorio.",
+        "2026-11-19: recibidos y leídos los 4 documentos de Factus para formalizar a Datum como Aliado (contrato de alianza y acuerdo de confidencialidad, aún sin completar ni firmar; acuerdo de nivel de servicio; términos y condiciones).",
+        "2026-11-20: `FACTUS_BASE_URL` puesta en Preview y Production; las credenciales de cada cliente se cargan por empresa en `/admin/clientes/[id]/factus` (tabla `integraciones_factus`), nunca como variables de entorno.",
+        "2026-11-25: un cliente real falló con «Client authentication failed»: se habían cargado credenciales del sandbox en producción (son cuentas separadas, cada una en su propio servidor de Factus).",
+        "Rangos de numeración de la cuenta de sandbox (identificadores, no secretos): factura de venta 389, nota crédito 390, nota débito 391."
+      ],
+      "corto": "Facturación electrónica",
+      "una_linea": "Facturas, notas crédito y notas débito ante la DIAN, a través de Factus."
+    },
+    {
+      "slug": "cobros-y-suscripciones",
+      "nombre": "Cobros y suscripciones (Wompi)",
+      "descripcion": "Cobro automático mensual (o anual) de la suscripción de cada empresa con Wompi: la empresa agrega su tarjeta o su cuenta Bancolombia dentro de la plataforma (el dato sensible vive en Wompi, nunca en Datum), un cron diario cobra a quien le toca y un webhook confirma el resultado y lo registra como ingreso (y la comisión como gasto) en las finanzas de Datum.",
+      "estado": "Construido y confirmado de punta a punta en sandbox. Falta registrar el webhook en producción (espera al dominio real) y probar una compra real.",
+      "rutas_prefijos": [
+        "src/app/agregar-metodo-pago/",
+        "src/app/metodos-pago/",
+        "src/app/api/wompi/",
+        "src/app/api/cron/cobro-suscripciones/",
+        "src/app/api/webhooks/wompi/"
+      ],
+      "codigo_extra": [
+        "src/lib/wompi.ts",
+        "src/lib/metodos-pago.ts",
+        "src/components/logo-tarjeta.tsx"
+      ],
+      "depende_de": [
+        {
+          "modulo": "admin",
+          "como": "\"Crear cliente\" y \"Editar plan\" fijan plan, monto, frecuencia y fecha del próximo cobro en `suscripciones`."
+        },
+        {
+          "modulo": "cuenta-y-sesion",
+          "como": "el layout manda a /agregar-metodo-pago cuando la prueba de 15 días venció y no hay ninguna tarjeta guardada."
+        },
+        {
+          "modulo": "correos",
+          "como": "avisos de método de pago agregado, pago realizado y pago fallido."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "admin",
+          "como": "cada cobro aprobado crea un ingreso y un gasto de comisión en `datum_movimientos` (el P y G interno de Datum)."
+        },
+        {
+          "modulo": "cuenta-y-sesion",
+          "como": "una suscripción vencida o cancelada hoy no bloquea el acceso (la suspensión por mora está pendiente de decidir)."
+        }
+      ],
+      "cuidado": [
+        "Un cliente NO puede escribir su propia fila de `suscripciones` (decide si puede usar la plataforma): solo la llave de servicio (webhook, cron, guardar método de pago).",
+        "En Preview (Vercel) el webhook de Wompi necesita el parámetro de bypass de la protección de Vercel o nunca llega.",
+        "Pasar la cuenta de Nequi (destino del dinero) de \"bajo monto\" a \"cuenta de ahorros\" antes de que varios clientes paguen el mismo mes."
+      ],
+      "grupo": "Cobrar y facturar",
+      "historial_credenciales": [
+        "2026-08-27: cotizadas Wompi y Bold; los dos permiten registrarse como persona natural (solo RUT y cuenta bancaria).",
+        "2026-10-28: se elige Wompi (cambio desde Bold, que se quedó en revisión); la cuenta de Wompi ya está creada y activa. El dinero se desembolsa a una cuenta de Nequi (elegida para evitar Bancolombia; se revisa cuando el negocio crezca).",
+        "2026-10-28/29: llaves de Sandbox de Wompi puestas en Vercel (ambiente Preview) y primer cobro de prueba aprobado de punta a punta.",
+        "2026-11-03: llaves de producción de Wompi copiadas de nuevo desde su Dashboard y puestas en Vercel (ambiente Production); comisión confirmada: 2,65 % + $700 + IVA.",
+        "Pendiente: registrar el webhook de Wompi en producción (espera al dominio real) y probar una compra real. En Preview, la URL del webhook necesita el parámetro de bypass de la protección de Vercel."
+      ],
+      "corto": "Cobros y suscripciones",
+      "una_linea": "Cobro automático de la suscripción con Wompi (tarjeta o Bancolombia)."
+    },
+    {
+      "slug": "admin",
+      "nombre": "Administrador (panel de Andrés)",
+      "descripcion": "Lo que ve solo la cuenta dueña de la plataforma: Panel (estadísticas), Empresas (buscador y ficha de cada cliente con estado Activa/Desactivada), Crear cliente (crea usuario, empresa, perfil y suscripción en un paso), Editar plan, credenciales de Factus por cliente, Probar correos, y el negocio propio de Datum (CRM de leads con Kanban, panel de control interno, gastos, ingresos y deudas de Datum).",
+      "estado": "Construido. Solo existen las pantallas que Andrés pidió explícitamente (mientras haya menos de 5 clientes, el panel de tablas de Supabase hace de admin).",
+      "rutas_prefijos": [
+        "src/app/(app)/admin/"
+      ],
+      "rutas_excluir": [
+        "src/app/(app)/admin/clientes/[id]/factus/",
+        "src/app/(app)/admin/correos/"
+      ],
+      "codigo_extra": [],
+      "depende_de": [
+        {
+          "modulo": "cobros-y-suscripciones",
+          "como": "crea y edita las suscripciones."
+        },
+        {
+          "modulo": "facturacion-electronica",
+          "como": "carga las credenciales de Factus de cada cliente."
+        },
+        {
+          "modulo": "correos",
+          "como": "el correo de bienvenida al crear un cliente y la pantalla Probar correos."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "cuenta-y-sesion",
+          "como": "desactivar una empresa la manda a /cuenta-desactivada en su próximo ingreso."
+        }
+      ],
+      "cuidado": [
+        "Usa la llave de servicio de Supabase (`createAdminClient()`), que se salta las reglas de seguridad: cada uso legítimo está documentado en `src/lib/supabase/admin.ts`. Nunca desde el navegador.",
+        "`SUPER_ADMIN_USER_ID` es DISTINTO en Preview y en Producción (cada proyecto de Supabase tiene su propio `auth.users`)."
+      ],
+      "grupo": "Administrar la plataforma",
+      "historial_credenciales": [
+        "2026-11-19: descubierto que `SUPER_ADMIN_USER_ID` es distinto en cada proyecto de Supabase (cada uno tiene su propio `auth.users`): en Preview debe ser el UUID de Andrés en «Datum-test-first»."
+      ],
+      "corto": "Administrador",
+      "una_linea": "El panel de Andrés: empresas cliente, crear cliente, editar plan y el negocio interno de Datum."
+    },
+    {
+      "slug": "landing-y-agendamiento",
+      "nombre": "Landing pública y agendamiento",
+      "descripcion": "La página pública de mercadeo (`/`), los Términos y la Política de privacidad, y el formulario de agendamiento tipo Calendly: el visitante ve horarios libres reales, agenda solo, se crea el evento en el Google Calendar conectado con Meet e invitación, y se guarda un lead en el CRM propio de Datum.",
+      "estado": "Construido. La landing vive en el mismo despliegue que la plataforma (cualquier cambio de diseño se explora primero como artifact y luego se porta a `landing.tsx`/`landing.css`).",
+      "rutas_prefijos": [
+        "src/app/page.tsx",
+        "src/app/landing.tsx",
+        "src/app/landing.css",
+        "src/app/agendar-widget.tsx",
+        "src/app/ecosistema-demo.tsx",
+        "src/app/terminos/",
+        "src/app/privacidad/",
+        "src/app/api/agendar/",
+        "src/app/api/auth/google/"
+      ],
+      "codigo_extra": [
+        "src/lib/agendar.ts",
+        "src/lib/google.ts"
+      ],
+      "depende_de": [
+        {
+          "modulo": "admin",
+          "como": "los leads van al CRM de Datum (`datum_leads`) y el horario sale de la empresa \"Datum\"."
+        },
+        {
+          "modulo": "correos",
+          "como": "correo de reunión agendada."
+        },
+        {
+          "modulo": "empresa",
+          "como": "planes, precios y textos legales públicos (deben coincidir con el contrato y los T&C)."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "crm",
+          "como": "\"Agendar seguimiento\" reutiliza la conexión de Google Calendar."
+        }
+      ],
+      "cuidado": [
+        "Precios, planes y el 15 % de descuento anual están en `landing.tsx` (constante PLANES): si cambian, actualizar también el contrato (`aceptar-terminos/contrato.tsx`), los T&C y \"Crear cliente\".",
+        "La demostración animada (`ecosistema-demo.tsx`) todavía dibuja la etapa \"Cerrado\" y las \"Interacciones\" en su CRM de ejemplo: Andrés decidió dejarla así."
+      ],
+      "grupo": "Comunicar",
+      "historial_credenciales": [
+        "La conexión con Google Calendar es por persona: cada quien conecta su propia cuenta y su `refresh_token` queda en `integraciones_google` (el access token nunca se guarda).",
+        "Mientras la app de Google esté en modo «Testing» (sin verificar), solo pueden conectarse los correos agregados a mano en Audience → Test users de la pantalla de consentimiento (hasta 100).",
+        "El URI de redirección que debe estar registrado en Google Cloud Console es `{NEXT_PUBLIC_APP_URL}/api/auth/google/callback`."
+      ],
+      "corto": "Landing y agendamiento",
+      "una_linea": "La página pública, los términos y el agendamiento de reuniones tipo Calendly."
+    },
+    {
+      "slug": "correos",
+      "nombre": "Correos transaccionales",
+      "descripcion": "Los 11 correos del ciclo de vida de un cliente (bienvenida, prueba activada, aviso 3 días antes del fin de prueba, prueba vencida, método de pago agregado, pago realizado y fallido, cambio de plan, cambio de contraseña, reunión agendada, restablecer contraseña) con diseño de marca, enviados por Resend; el de restablecer contraseña es una plantilla de Supabase Auth.",
+      "estado": "Los 11 están construidos y conectados; faltan por probar contra su disparador real y falta el dominio propio (hoy Resend solo envía a la cuenta de Andrés).",
+      "rutas_prefijos": [
+        "src/app/(app)/admin/correos/",
+        "src/app/api/cron/aviso-fin-prueba/"
+      ],
+      "codigo_extra": [
+        "src/lib/email.ts"
+      ],
+      "depende_de": [
+        {
+          "modulo": "cobros-y-suscripciones",
+          "como": "disparan pago realizado, pago fallido, método de pago agregado y fin de prueba."
+        },
+        {
+          "modulo": "admin",
+          "como": "bienvenida, prueba activada y cambio de plan salen de las pantallas de administrador."
+        }
+      ],
+      "afecta_a": [],
+      "cuidado": [
+        "Ningún correo debe bloquear su operación principal si el envío falla.",
+        "Colores y tipografías de los correos deben seguir la marca (ver marca/README)."
+      ],
+      "grupo": "Comunicar",
+      "historial_credenciales": [
+        "2026-08-26: Resend está en modo de pruebas: solo puede enviar a la cuenta de Andrés. Falta comprar y verificar un dominio propio y configurar `RESEND_FROM_EMAIL` con una dirección de ese dominio.",
+        "Los correos de Supabase Auth (restablecer contraseña) salen con el servidor de correo por defecto de Supabase, no con Resend. Falta configurar un SMTP propio apuntando a Resend (Authentication → SMTP Settings).",
+        "Falta el número real de WhatsApp de Datum (`WHATSAPP_DATUM` en `src/lib/email.ts` sigue en `null`): mientras no exista, el botón no se muestra."
+      ],
+      "corto": "Correos",
+      "una_linea": "Los 11 correos del ciclo de vida de un cliente, enviados por Resend."
+    },
+    {
+      "slug": "cuenta-y-sesion",
+      "nombre": "Cuenta y sesión",
+      "descripcion": "Iniciar sesión (una sola sesión activa por usuario), recuperar y cambiar contraseña, aceptar el contrato dentro de la plataforma, Mi cuenta, el aviso de actualizaciones, y los \"candados\" del layout que deciden a dónde va cada persona al entrar (empresa desactivada → cambiar contraseña → punto de venta → aceptar términos → agregar método de pago).",
+      "estado": "Construido.",
+      "rutas_prefijos": [
+        "src/app/login/",
+        "src/app/cambiar-password/",
+        "src/app/recuperar-password/",
+        "src/app/restablecer-password/",
+        "src/app/aceptar-terminos/",
+        "src/app/cuenta-desactivada/",
+        "src/app/auth/",
+        "src/app/(app)/cuenta/"
+      ],
+      "codigo_extra": [
+        "src/lib/auth-errores.ts",
+        "src/components/signout-button.tsx",
+        "src/app/(app)/actualizaciones-actions.ts",
+        "src/app/(app)/popup-actualizacion.tsx"
+      ],
+      "depende_de": [
+        {
+          "modulo": "cobros-y-suscripciones",
+          "como": "el último candado exige una tarjeta guardada cuando la prueba venció."
+        },
+        {
+          "modulo": "plataforma",
+          "como": "toda la seguridad por empresa descansa en Row Level Security."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "resumen",
+          "como": "TODAS las pantallas comparten el perfil (getPerfilActual): una columna nueva de la empresa se agrega ahí, en `leerPerfil()`."
+        }
+      ],
+      "cuidado": [
+        "La sesión se recuerda UN minuto en la memoria del servidor: una sesión cerrada desde otro dispositivo puede seguir entrando hasta un minuto.",
+        "Una pantalla nueva NO hace su propio `getUser()` + `perfiles`: usa `getPerfilActual()` dentro de su tanda de consultas."
+      ],
+      "grupo": "Administrar la plataforma",
+      "historial_credenciales": [
+        "Supabase → Authentication → Sessions → «Access token (JWT) expiry time» está en 3600 (el valor por defecto): se probó bajarlo a 60 segundos y se revirtió porque las renovaciones casi simultáneas hacían que Supabase cerrara también la sesión legítima."
+      ],
+      "corto": "Cuenta y sesión",
+      "una_linea": "Iniciar sesión, contraseñas, aceptar el contrato y los candados que deciden a dónde va cada persona."
+    },
+    {
+      "slug": "importacion-de-datos",
+      "nombre": "Importación de datos (migración)",
+      "descripcion": "Para una empresa que viene de otra herramienta: importar ventas históricas (CSV con plantilla, con vista previa antes de confirmar), cargar el inventario inicial y sus recetas en dos pasos. Basado en plantillas, no en detección automática de columnas. Importar clientes aparte existe como función pero nunca tuvo pantalla.",
+      "estado": "Construido (ventas, inventario y recetas). Sin pantalla: `importar_clientes()`.",
+      "rutas_prefijos": [
+        "src/app/(app)/ventas/importar/",
+        "src/app/(app)/inventario/importar/"
+      ],
+      "codigo_extra": [],
+      "depende_de": [
+        {
+          "modulo": "ventas",
+          "como": "crea ventas con `importada = true` (etiqueta \"Venta importada\" en el Historial)."
+        },
+        {
+          "modulo": "inventario",
+          "como": "los productos deben existir ya en el catálogo."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "crm",
+          "como": "con teléfono, busca o crea el cliente y lo pasa a la etapa de cierre."
+        }
+      ],
+      "cuidado": [
+        "Las ventas históricas NO descuentan inventario (ya ocurrieron en el sistema anterior): se desactiva el trigger mientras corre."
+      ],
+      "grupo": "Administrar la plataforma",
+      "corto": "Importación de datos",
+      "una_linea": "Traer ventas históricas, inventario y recetas desde otra herramienta."
+    },
+    {
+      "slug": "puntos-de-venta",
+      "nombre": "Puntos de venta y kiosko",
+      "grupo": "Vender",
+      "descripcion": "Una empresa puede tener varios puntos de venta (locales). Una cuenta general los ve todos combinados o elige uno con el selector de la barra lateral; una cuenta limitada a un solo punto no entra a la plataforma normal sino a la pantalla de autopedido (kiosko) de ese punto, pensada para quedar fija en una tablet.",
+      "estado": "Construido, sin sección propia en las reglas históricas. El kiosko (`/pedir/[puntoId]`) es a la medida de un cliente puntual, no un módulo estándar del producto.",
+      "rutas_prefijos": [
+        "src/app/pedir/",
+        "src/app/(app)/punto-selector.tsx"
+      ],
+      "codigo_extra": [
+        "src/lib/puntos.ts",
+        "src/lib/puntos-actions.ts"
+      ],
+      "depende_de": [
+        {
+          "modulo": "cuenta-y-sesion",
+          "como": "el perfil de cada persona (`perfiles.punto_venta_id`) decide si es una cuenta general o limitada a un punto; el layout de la plataforma redirige a las cuentas limitadas al kiosko."
+        },
+        {
+          "modulo": "ventas",
+          "como": "el kiosko guarda sus pedidos con `registrar_venta()`, igual que Agregar venta."
+        }
+      ],
+      "afecta_a": [
+        {
+          "modulo": "ventas",
+          "como": "las ventas guardan `punto_venta_id` y el Historial se filtra por el punto elegido en la barra lateral."
+        },
+        {
+          "modulo": "inventario",
+          "como": "el stock y los lotes se llevan por punto (`inventario_items.punto_venta_id`)."
+        },
+        {
+          "modulo": "pyg",
+          "como": "`finanzas_movimientos` y `vista_estado_resultados` agrupan también por punto."
+        },
+        {
+          "modulo": "apartados",
+          "como": "un apartado guarda el punto donde se hizo."
+        },
+        {
+          "modulo": "resumen",
+          "como": "las cifras del Resumen se filtran por el punto elegido."
+        },
+        {
+          "modulo": "panel-de-control",
+          "como": "las gráficas respetan el punto elegido."
+        }
+      ],
+      "cuidado": [
+        "Una empresa sin puntos de venta (el caso normal) debe seguir funcionando igual: en las consultas el punto se compara con `is not distinct from`, no con `=`, para que null y null coincidan.",
+        "Una cuenta limitada a un punto ni siquiera llega a las pantallas de `(app)`: el layout la manda a `/pedir/[puntoId]`. Cualquier pantalla nueva debe suponer que esa cuenta no la verá.",
+        "El kiosko exige sesión: la tablet queda con la sesión abierta todo el día (no hay un modo anónimo)."
+      ],
+      "corto": "Puntos de venta",
+      "una_linea": "Varios locales por empresa, el selector de punto y el kiosko de autopedido."
+    }
+  ],
+  "propietarios": {
+    "planes": "cobros-y-suscripciones",
+    "suscripciones": "cobros-y-suscripciones",
+    "suscripcion_cobros": "cobros-y-suscripciones",
+    "metodos_pago": "cobros-y-suscripciones",
+    "marcar_metodo_pago_predeterminado": "cobros-y-suscripciones",
+    "empresas": "plataforma",
+    "perfiles": "plataforma",
+    "puntos_venta": "puntos-de-venta",
+    "festivos": "plataforma",
+    "diagnosticos": "admin",
+    "actualizaciones": "cuenta-y-sesion",
+    "ventas": "ventas",
+    "ventas_items": "ventas",
+    "vista_resumen_ventas": "ventas",
+    "vista_ventas_por_dia": "ventas",
+    "vista_velocidad_ventas": "ventas",
+    "registrar_venta": "ventas",
+    "deshacer_venta": "ventas",
+    "anular_venta": "ventas",
+    "incrementar_monto_venta": "ventas",
+    "asignar_numero_venta": "ventas",
+    "crm_etapas": "crm",
+    "crm_responsables": "crm",
+    "crm_contactos": "crm",
+    "crm_interacciones": "crm",
+    "crm_etapa_campos": "crm",
+    "crm_campos_generales": "crm",
+    "crm_historial_contacto": "crm",
+    "crm_eventos_calendar": "crm",
+    "vista_perfil_cliente": "crm",
+    "vista_calificacion_clientes": "crm",
+    "buscar_clientes": "crm",
+    "aplicar_reglas_inactividad_crm": "crm",
+    "crear_etapas_por_defecto": "crm",
+    "etapa_cierre_crm": "crm",
+    "etapa_inicial_crm": "crm",
+    "fijar_etapa_inicial_crm": "crm",
+    "marcar_etapa_cierre": "crm",
+    "mover_etapa_crm": "crm",
+    "proveedores": "inventario",
+    "inventario_items": "inventario",
+    "inventario_movimientos": "inventario",
+    "inventario_lotes": "inventario",
+    "inventario_receta": "inventario",
+    "vista_compras_producto": "inventario",
+    "vista_proveedores": "inventario",
+    "descontar_inventario": "inventario",
+    "consumir_lotes_fifo": "inventario",
+    "ajustar_inventario": "inventario",
+    "reabastecer_producto": "inventario",
+    "registrar_gasto_compra": "inventario",
+    "registrar_dotacion": "inventario",
+    "cargar_inventario_inicial": "importacion-de-datos",
+    "cargar_recetas_iniciales": "importacion-de-datos",
+    "importar_ventas_historicas": "importacion-de-datos",
+    "apartados": "apartados",
+    "apartados_items": "apartados",
+    "apartados_abonos": "apartados",
+    "registrar_apartado": "apartados",
+    "agregar_abono_apartado": "apartados",
+    "reclamar_apartado": "apartados",
+    "aplicar_vencimiento_apartados": "apartados",
+    "finanzas_movimientos": "pyg",
+    "pasivos": "pyg",
+    "vista_estado_resultados": "pyg",
+    "vista_utilidad_por_producto": "pyg",
+    "vista_utilidad_por_categoria": "pyg",
+    "promociones": "promociones",
+    "promocion_items": "promociones",
+    "vista_efectividad_promociones": "promociones",
+    "progreso_fidelidad": "promociones",
+    "devoluciones": "devoluciones-y-garantias",
+    "devoluciones_items": "devoluciones-y-garantias",
+    "cupones": "devoluciones-y-garantias",
+    "registrar_devolucion": "devoluciones-y-garantias",
+    "resolver_devolucion": "devoluciones-y-garantias",
+    "empleados": "nomina",
+    "nomina_parametros_legales": "nomina",
+    "nomina_periodos": "nomina",
+    "nomina_detalles": "nomina",
+    "nomina_vacaciones": "nomina",
+    "vista_vacaciones_empleado": "nomina",
+    "generar_nomina": "nomina",
+    "marcar_nomina_pagada": "nomina",
+    "finalizar_contrato_empleado": "nomina",
+    "insights_resumen_ia": "panel-de-control",
+    "integraciones_google": "landing-y-agendamiento",
+    "datum_crm_eventos_calendar": "landing-y-agendamiento",
+    "facturas_electronicas": "facturacion-electronica",
+    "integraciones_factus": "facturacion-electronica",
+    "notas_credito_electronicas": "facturacion-electronica",
+    "notas_debito_electronicas": "facturacion-electronica",
+    "notas_credito_devoluciones": "facturacion-electronica",
+    "proteger_responsable_iva": "facturacion-electronica",
+    "datum_crm_etapas": "admin",
+    "datum_responsables": "admin",
+    "datum_leads": "admin",
+    "datum_crm_interacciones": "admin",
+    "datum_crm_etapa_campos": "admin",
+    "datum_crm_campos_generales": "admin",
+    "datum_pasivos": "admin",
+    "datum_movimientos": "admin",
+    "datum_crm_historial_lead": "admin",
+    "vista_calificacion_leads_datum": "admin",
+    "aplicar_reglas_inactividad_crm_datum": "admin",
+    "datum_etapa_inicial_crm": "admin",
+    "fijar_etapa_inicial_datum_lead": "admin",
+    "marcar_etapa_cierre_datum": "admin",
+    "mover_etapa_datum": "admin",
+    "dia_colombia": "plataforma",
+    "hoy_colombia": "plataforma",
+    "inicio_mes_colombia": "plataforma",
+    "es_admin": "plataforma",
+    "mi_empresa_id": "plataforma",
+    "mi_punto_venta_id": "plataforma",
+    "tamano_base_datos": "plataforma"
+  },
+  "codigo_por_modulo_nota": "Las rutas se asignan por el prefijo más largo que coincida (ver 'rutas_prefijos' de cada módulo, menos 'rutas_excluir').",
+  "variables_de_entorno": {
+    "NEXT_PUBLIC_SUPABASE_URL": {
+      "servicio": "Supabase",
+      "donde_vive": "Vercel → Environment Variables (distinta en Preview y en Production: Preview apunta a Datum-test-first, Production a Datum). Es pública (va al navegador).",
+      "modulos": [
+        "cuenta-y-sesion",
+        "plataforma"
+      ]
+    },
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": {
+      "servicio": "Supabase",
+      "donde_vive": "Vercel → Environment Variables (por ambiente). Pública por diseño: la protección real son las reglas de seguridad (RLS) de la base de datos.",
+      "modulos": [
+        "cuenta-y-sesion",
+        "plataforma"
+      ]
+    },
+    "SUPABASE_SERVICE_ROLE_KEY": {
+      "servicio": "Supabase",
+      "donde_vive": "Vercel → Environment Variables (por ambiente), SOLO en el servidor. Se salta las reglas de seguridad: cada uso legítimo está documentado en src/lib/supabase/admin.ts. Nunca en el navegador, nunca en el repositorio.",
+      "modulos": [
+        "admin",
+        "facturacion-electronica",
+        "cobros-y-suscripciones",
+        "landing-y-agendamiento"
+      ]
+    },
+    "SUPER_ADMIN_USER_ID": {
+      "servicio": "Supabase Auth",
+      "donde_vive": "Vercel → Environment Variables. Es el id de la cuenta de Andrés en `auth.users` de CADA proyecto de Supabase, así que su valor es DISTINTO en Preview y en Production.",
+      "modulos": [
+        "admin",
+        "landing-y-agendamiento",
+        "cuenta-y-sesion"
+      ]
+    },
+    "NEXT_PUBLIC_APP_URL": {
+      "servicio": "Vercel",
+      "donde_vive": "Vercel → Environment Variables (por ambiente). La dirección pública de la aplicación (enlaces de correos y retorno de Google).",
+      "modulos": [
+        "correos",
+        "landing-y-agendamiento",
+        "cuenta-y-sesion"
+      ]
+    },
+    "RESEND_API_KEY": {
+      "servicio": "Resend",
+      "donde_vive": "Vercel → Environment Variables. No se puede volver a ver una vez guardada: si se pierde, se crea una nueva en resend.com.",
+      "modulos": [
+        "correos"
+      ]
+    },
+    "RESEND_FROM_EMAIL": {
+      "servicio": "Resend",
+      "donde_vive": "Vercel → Environment Variables. Falta un dominio propio verificado: mientras tanto Resend solo envía a la cuenta de Andrés.",
+      "modulos": [
+        "correos"
+      ]
+    },
+    "GOOGLE_CLIENT_ID": {
+      "servicio": "Google Cloud (OAuth)",
+      "donde_vive": "Vercel → Environment Variables. Mientras la app de Google esté en modo \"Testing\", solo los correos agregados a mano en la pantalla de consentimiento pueden conectar su cuenta.",
+      "modulos": [
+        "landing-y-agendamiento",
+        "crm"
+      ]
+    },
+    "GOOGLE_CLIENT_SECRET": {
+      "servicio": "Google Cloud (OAuth)",
+      "donde_vive": "Vercel → Environment Variables.",
+      "modulos": [
+        "landing-y-agendamiento",
+        "crm"
+      ]
+    },
+    "LLAVE_PUBLICA_WOMPI": {
+      "servicio": "Wompi",
+      "donde_vive": "Vercel → Environment Variables: llave de pruebas (`pub_test_`) en Preview y de producción (`pub_prod_`) en Production.",
+      "modulos": [
+        "cobros-y-suscripciones"
+      ]
+    },
+    "LLAVE_PRIVADA_WOMPI": {
+      "servicio": "Wompi",
+      "donde_vive": "Vercel → Environment Variables (por ambiente). Solo servidor.",
+      "modulos": [
+        "cobros-y-suscripciones"
+      ]
+    },
+    "SECRETO_EVENTOS_WOMPI": {
+      "servicio": "Wompi",
+      "donde_vive": "Vercel → Environment Variables (por ambiente). Verifica la firma de cada aviso (webhook) de Wompi.",
+      "modulos": [
+        "cobros-y-suscripciones"
+      ]
+    },
+    "INTEGRIDAD_EVENTOS_WOMPI": {
+      "servicio": "Wompi",
+      "donde_vive": "Vercel → Environment Variables (por ambiente). Es el \"Secreto de Integridad\" que firma cada cobro que crea Datum.",
+      "modulos": [
+        "cobros-y-suscripciones"
+      ]
+    },
+    "FACTUS_BASE_URL": {
+      "servicio": "Factus",
+      "donde_vive": "Vercel → Environment Variables: la dirección del sandbox en Preview y la de producción en Production. Es la ÚNICA variable de Factus: las credenciales (client id, secreto, usuario, contraseña) son por empresa y viven en la tabla `integraciones_factus`.",
+      "modulos": [
+        "facturacion-electronica"
+      ]
+    },
+    "CRON_SECRET": {
+      "servicio": "Vercel Cron",
+      "donde_vive": "Vercel → Environment Variables. Cada tarea programada (cobro de suscripciones, aviso de fin de prueba) la exige para que nadie más pueda dispararla.",
+      "modulos": [
+        "cobros-y-suscripciones",
+        "correos"
+      ]
+    },
+    "NODE_ENV": {
+      "servicio": "Node.js",
+      "donde_vive": "La pone Next.js / Vercel sola (no se configura a mano).",
+      "modulos": [
+        "cobros-y-suscripciones"
+      ]
+    }
+  },
+  "credenciales_en_la_base_de_datos": [
+    {
+      "tabla": "integraciones_factus",
+      "que": "Credenciales de Factus de CADA empresa (client id, secreto, usuario, contraseña) y sus rangos de numeración.",
+      "quien_lee": "Solo administradores por reglas de seguridad; el servidor las lee con la llave de servicio al facturar.",
+      "modulo": "facturacion-electronica"
+    },
+    {
+      "tabla": "integraciones_google",
+      "que": "El refresh token de Google Calendar de cada persona que conectó su cuenta (el access token nunca se guarda).",
+      "quien_lee": "Solo la propia persona; ni siquiera el administrador.",
+      "modulo": "landing-y-agendamiento"
+    },
+    {
+      "tabla": "metodos_pago",
+      "que": "El identificador de la fuente de pago de Wompi de cada empresa (NUNCA el número de la tarjeta: eso solo vive en Wompi).",
+      "quien_lee": "La propia empresa lee y administra sus métodos; el servidor los usa con la llave de servicio al cobrar.",
+      "modulo": "cobros-y-suscripciones"
+    }
+  ],
+  "servicios_externos": [
+    {
+      "servicio": "Supabase",
+      "para_que": "Base de datos (Postgres), autenticación y almacenamiento de archivos. Dos proyectos: \"Datum-test-first\" (pruebas, East US) y \"Datum\" (producción, West US).",
+      "modulos": [
+        "plataforma",
+        "cuenta-y-sesion"
+      ]
+    },
+    {
+      "servicio": "Vercel",
+      "para_que": "Hosting de la aplicación (región pdx1, Portland) y tareas programadas (crons).",
+      "modulos": [
+        "plataforma"
+      ]
+    },
+    {
+      "servicio": "Wompi",
+      "para_que": "Cobro automático de la suscripción (tarjeta y Bancolombia).",
+      "modulos": [
+        "cobros-y-suscripciones"
+      ]
+    },
+    {
+      "servicio": "Factus",
+      "para_que": "Proveedor tecnológico de facturación electrónica ante la DIAN.",
+      "modulos": [
+        "facturacion-electronica"
+      ]
+    },
+    {
+      "servicio": "Resend",
+      "para_que": "Envío de los correos transaccionales.",
+      "modulos": [
+        "correos"
+      ]
+    },
+    {
+      "servicio": "Google Calendar / Meet",
+      "para_que": "Agendamiento en la landing y seguimientos del CRM de leads.",
+      "modulos": [
+        "landing-y-agendamiento",
+        "crm"
+      ]
+    },
+    {
+      "servicio": "GitHub",
+      "para_que": "Código del producto (público) y repositorio privado Oficina-Datum (legal, contabilidad, marca, equipo creativo).",
+      "modulos": [
+        "plataforma"
+      ]
+    }
+  ]
+}

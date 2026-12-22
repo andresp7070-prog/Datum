@@ -1,0 +1,14 @@
+# Estado de pérdidas y ganancias (P y G) — reglas y decisiones
+
+> Texto **movido sin cambios** desde `CLAUDE.md` el 2026-12-22 (secciones: «Estado de pérdidas y ganancias — reglas cerradas»). Es la fuente de verdad de las reglas de este módulo: cuando una regla cambie, se edita aquí (y se avisa en el mensaje del commit).
+> Las frases como «ver "Pendientes"» o «ver la sección "Cobros"» usan los nombres antiguos de las secciones: la tabla «Dónde quedó cada sección de CLAUDE.md» de [`docs/README.md`](../../README.md) dice a qué archivo corresponde cada una.
+> Pendientes de este módulo: [`pendientes.md`](pendientes.md) · con quién se conecta: [`conexiones.md`](conexiones.md) · vista general: [`README.md`](README.md).
+
+## Estado de pérdidas y ganancias — reglas cerradas
+
+- Estructura contable real, no una resta simple: Ingresos por ventas − Costo de ventas = Utilidad bruta; + otros ingresos − gastos operacionales = Utilidad neta. Todo calculado en `vista_estado_resultados`, con el costo congelado en cada venta (no el costo actual).
+- **Pasivos y deudas por pagar** (tabla `pasivos`): criterio de caja, no de causación. Crear una deuda no genera ningún gasto por sí sola — ese dinero todavía no ha salido. El gasto real se registra cuando efectivamente se abona o se paga, con la fecha en que ocurrió (la persona la elige, no siempre es "hoy"). Cada abono o pago genera su propio movimiento en `finanzas_movimientos` (categoría `'pago de deuda'`, enlazado a la deuda vía `pasivo_id`) por el monto exacto abonado — así sí impacta `vista_estado_resultados` en el mes correspondiente, sin duplicar: nunca se cuenta la deuda completa de una vez, solo lo que se ha pagado hasta el momento.
+- Cada deuda muestra su historial de abonos (fecha + monto de cada uno) — funciona como "cuotas", aunque todavía no hay un plan de cuotas fijo predefinido (número de pagos, monto por cuota). Eso se agrega cuando haya un caso real que lo necesite — cada negocio maneja sus deudas distinto.
+- No hace falta que la persona entienda la diferencia contable — simplemente ve "Utilidad neta: $X" y "Deudas pendientes: $Y" como dos números separados en la misma pantalla, sabiendo que un abono si mueve ambos números (baja la deuda, y ese mismo abono ya cuenta como gasto del mes en que se hizo).
+- **El desglose por producto y categoría (`vista_utilidad_por_producto`, `vista_utilidad_por_categoria`) ya no vive aquí — se removió de esta pantalla porque es redundante con Panel de control**, donde sí se puede cruzar con los demás filtros (período, producto, categoría, día de la semana, hora). Estado de P y G se queda con el resumen de utilidad, deudas pendientes, y el detalle de gastos operacionales del período (con si cada uno es recurrente o puntual, tomado de `finanzas_movimientos.recurrente`/`.frecuencia`).
+- El selector de rango tiene un botón "Limpiar filtro" al lado de "Aplicar", que vuelve al mes actual (el rango por defecto).

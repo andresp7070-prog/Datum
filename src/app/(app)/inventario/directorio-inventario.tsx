@@ -5,6 +5,7 @@ import Link from "next/link";
 import { sinTildes } from "@/lib/texto";
 import { etiquetaUnidad } from "@/lib/unidades";
 import { InventarioTabs } from "./inventario-tabs";
+import { EtiquetasItem } from "./etiquetas-item";
 import { DescargarCsv } from "@/components/descargar-csv";
 
 type Item = {
@@ -16,6 +17,7 @@ type Item = {
   costo: number | null;
   precio_venta: number | null;
   marca: string | null;
+  es_insumo: boolean;
   tieneReceta: boolean;
   diasRestantes: number | null;
   fotoUrl: string | null;
@@ -179,13 +181,13 @@ export function DirectorioInventario({
                     <div className="h-10 w-10 shrink-0 rounded-lg border border-dashed border-gray-200" />
                   )}
                   <div>
-                    <p className="flex items-center gap-2 text-sm font-medium text-gray-900">
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-gray-900">
                       {item.nombre}
-                      {item.tieneReceta && (
-                        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-500">
-                          Receta
-                        </span>
-                      )}
+                      <EtiquetasItem
+                        esInsumo={item.es_insumo}
+                        tieneReceta={item.tieneReceta}
+                        tamano="pequena"
+                      />
                     </p>
                     <p className="text-xs text-gray-400">
                       {[item.categoria, item.marca].filter(Boolean).join(" · ") || "Sin categoría"}

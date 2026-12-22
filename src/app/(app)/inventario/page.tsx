@@ -32,7 +32,7 @@ export default async function InventarioPage({
   let itemsQuery = supabase
     .from("inventario_items")
     .select(
-      "id, nombre, categoria, unidad, cantidad, costo, precio_venta, foto_path, marca:atributos->>marca",
+      "id, nombre, categoria, unidad, cantidad, costo, precio_venta, es_insumo, foto_path, marca:atributos->>marca",
     )
     .eq("empresa_id", perfil.empresa_id)
     .order("nombre");

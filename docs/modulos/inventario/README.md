@@ -47,13 +47,14 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 **Acciones del servidor** (lo que se ejecuta al guardar o enviar algo): `inventario/[id]/actions.ts`, `inventario/nuevo/actions.ts`, `inventario/proveedores/actions.ts`.
 
-<details><summary>Archivos de apoyo (18): formularios, componentes y utilidades</summary>
+<details><summary>Archivos de apoyo (19): formularios, componentes y utilidades</summary>
 
 - `inventario/[id]/ajustar-inventario.tsx`
 - `inventario/[id]/convertir-en-producto.tsx`
 - `inventario/[id]/dar-dotacion.tsx`
 - `inventario/[id]/receta/receta-form.tsx`
 - `inventario/directorio-inventario.tsx`
+- `inventario/etiquetas-item.tsx`
 - `inventario/inventario-tabs.tsx`
 - `inventario/layout.tsx`
 - `inventario/nuevo/nuevo-producto-form.tsx`

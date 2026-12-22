@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-22 | `7b5a78e` | Inventario: botón «← Volver a productos» en la ficha y conversión de insumo a producto |
 | 2026-12-22 | `57ce2ea` | Pantallas menores: usan el perfil compartido (getPerfilActual) dentro de su tanda de consultas; Mi cuenta pide juntas sus tres consultas |
 | 2026-12-21 | `9596b40` | Velocidad de carga: las pantallas hacían 5 a 9 viajes seguidos a Supabase; ahora 2 a 4 |
 | 2026-12-16 | `787e514` | Arreglar todas las fechas y horas para que usen la hora de Colombia |
@@ -47,6 +48,5 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 | 2026-07-07 | `37f956c` | Calcula cantidad y costo solos al crear un producto compuesto (#25) |
 | 2026-07-07 | `8dd680c` | Permite elegir los insumos de la receta al crear un producto nuevo (#24) |
 | 2026-07-07 | `4481dfb` | Permite crear un producto nuevo directo desde el buscador de Recetas (#23) |
-| 2026-07-07 | `e598d96` | Corrige la pantalla de Recetas para no pedir receta a cada producto (#22) |
 
-_Se muestran los 40 más recientes de 51. Para ver todos: `git log -- src/app/(app)/inventario/ src/lib/inventario.ts src/lib/unidades.ts src/lib/fotos.ts src/lib/imagenes.ts src/lib/proveedores.ts src/lib/ejemplos-negocio.ts`._
+_Se muestran los 40 más recientes de 52. Para ver todos: `git log -- src/app/(app)/inventario/ src/lib/inventario.ts src/lib/unidades.ts src/lib/fotos.ts src/lib/imagenes.ts src/lib/proveedores.ts src/lib/ejemplos-negocio.ts`._

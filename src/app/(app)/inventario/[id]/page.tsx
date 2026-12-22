@@ -9,6 +9,7 @@ import { firmarFotoUrl } from "@/lib/fotos";
 import { AjustarInventario } from "./ajustar-inventario";
 import { DarDotacion } from "./dar-dotacion";
 import { ConvertirEnProducto } from "./convertir-en-producto";
+import { EtiquetasItem } from "../etiquetas-item";
 
 type RecetaFila = {
   cantidad_insumo: number;
@@ -156,11 +157,11 @@ export default async function FichaProductoPage({
             <div>
               <h1 className="text-lg font-semibold text-gray-900">
                 {item.nombre}
-                {item.es_insumo && (
-                  <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 align-middle text-xs font-normal text-gray-500">
-                    Insumo
-                  </span>
-                )}
+                <EtiquetasItem
+                  esInsumo={item.es_insumo}
+                  tieneReceta={receta.length > 0}
+                  className="ml-2"
+                />
               </h1>
               <p className="mt-0.5 font-mono text-xs text-gray-400">SKU: {item.sku ?? "—"}</p>
               <p className="text-sm text-gray-500">

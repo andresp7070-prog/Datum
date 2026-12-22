@@ -1,0 +1,67 @@
+# Promociones y descuentos — conexiones con otros módulos
+
+> Archivo **generado** por `docs/herramientas/actualizar_mapas.py` a partir del código, `schema.sql`, `git log` y `docs/herramientas/modulos.json`. No lo edites a mano: se pisa la próxima vez que se corra el script. Para cambiar una nota escrita a mano, edita `modulos.json`.
+
+Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de dar por bueno un cambio en este módulo, revisa los módulos de la primera lista y confirma que siguen funcionando igual.
+
+## Si cambias algo aquí, revisa también
+
+- **[Resumen](../resumen/README.md)**
+  - promociones vigentes y cuántas ventas generó cada una (`vista_efectividad_promociones`).
+  - tarjeta de promociones activas.
+  - _En el código:_ `promociones` (lee) en `resumen/page.tsx`; `vista_efectividad_promociones` (lee) en `resumen/page.tsx`.
+- **[Ventas](../ventas/README.md)**
+  - promociones vigentes que se aplican como descuento en cada línea.
+  - Agregar venta ofrece las promociones vigentes (solo si la empresa tiene Inventario).
+  - _En el código:_ `progreso_fidelidad` (llama) en `ventas/nueva/actions.ts`; `promocion_items` (lee) en `ventas/nueva/page.tsx`; `promociones` (lee) en `ventas/nueva/page.tsx`.
+
+## Este módulo se apoya en
+
+- **[CRM](../crm/README.md)**
+  - las promociones de fidelidad cuentan las compras de cada cliente.
+  - _En el código:_ `crm_contactos` (lee) en `promociones/page.tsx`.
+- **[Devoluciones y garantías (con cupones)](../devoluciones-y-garantias/README.md)**
+  - la lista "Cupones de clientes" muestra los cupones que nacen de devoluciones.
+  - la lista de cupones de clientes.
+  - _En el código:_ `cupones` (lee) en `promociones/page.tsx`; `devoluciones` (lee) en `promociones/page.tsx`; importa `lib/cupones.ts`.
+- **[Inventario](../inventario/README.md)**
+  - las promociones aplican a productos o categorías del catálogo.
+  - _En el código:_ `inventario_items` (lee) en `promociones/[id]/page.tsx`, `promociones/nueva/page.tsx`.
+- **[Puntos de venta y kiosko](../puntos-de-venta/README.md)**
+  - _En el código:_ importa `lib/puntos.ts`.
+  - _Detectado en el código; sin nota escrita a mano en `modulos.json`._
+- **[Ventas](../ventas/README.md)**
+  - el desempeño se calcula con `ventas_items.promocion_id` y `descuento_aplicado`.
+  - _En el código:_ `ventas` (lee) en `promociones/page.tsx`.
+
+## Tablas, vistas y funciones
+
+### Propias de este módulo
+
+| Objeto | Tipo | Quién más lo usa en el código |
+|---|---|---|
+| `progreso_fidelidad` | función | Ventas |
+| `promocion_items` | tabla | Ventas |
+| `promociones` | tabla | Resumen, Ventas |
+| `vista_efectividad_promociones` | vista | Resumen |
+
+### Que este módulo usa y son de otros
+
+| Objeto | Tipo | Dueño | Cómo lo usa | Archivos |
+|---|---|---|---|---|
+| `crm_contactos` | tabla | CRM | lee | `promociones/page.tsx` |
+| `cupones` | tabla | Devoluciones y garantías (con cupones) | lee | `promociones/page.tsx` |
+| `devoluciones` | tabla | Devoluciones y garantías (con cupones) | lee | `promociones/page.tsx` |
+| `inventario_items` | tabla | Inventario | lee | `promociones/[id]/page.tsx`, `promociones/nueva/page.tsx` |
+| `perfiles` | tabla | Plataforma | lee | `promociones/actions.ts` |
+| `ventas` | tabla | Ventas | lee | `promociones/page.tsx` |
+
+## Código compartido que importa
+
+- De [Devoluciones y garantías (con cupones)](../devoluciones-y-garantias/README.md): `lib/cupones.ts`.
+- De [Puntos de venta y kiosko](../puntos-de-venta/README.md): `lib/puntos.ts`.
+- De la plataforma (utilidades de todos): `components/campo-moneda.tsx`, `components/descargar-csv.tsx`, `lib/empresa.ts`, `lib/fecha.ts`, `lib/formato.ts`, `lib/supabase/server.ts`, `lib/texto.ts`.
+
+## Cuidado antes de cambiar algo aquí
+
+- Hoy ninguna pantalla crea cupones que no sean de devolución (los de iniciativa se crearían aquí; la regla de uso ya existe en la base de datos).

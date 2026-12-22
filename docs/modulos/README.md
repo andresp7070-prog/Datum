@@ -26,7 +26,7 @@ El mapa que junta a todos: [`../mapa-de-impacto.md`](../mapa-de-impacto.md). Ín
 
 | Módulo | Qué es | Pendientes abiertos |
 |---|---|---:|
-| [Ventas](ventas/README.md) | Registrar una venta en una sola pantalla, ver el historial, descargarlo y proyectar. | 1 |
+| [Ventas](ventas/README.md) | Registrar una venta en una sola pantalla, ver el historial, descargarlo y proyectar. | 0 |
 | [CRM](crm/README.md) | Clientes, su ficha con perfil de compra y calificación, y (solo en modo leads) el embudo de etapas. | 1 |
 | [Inventario](inventario/README.md) | Productos y servicios, stock con lotes, recetas, proveedores y proyecciones. | 1 |
 | [Promociones y descuentos](promociones/README.md) | Campañas de descuento, 2x1 y «lleve X gratis», su desempeño y los cupones de los clientes. | 0 |

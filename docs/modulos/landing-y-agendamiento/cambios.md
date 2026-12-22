@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-22 | `6d67724` | Ventas: la tarjeta de la izquierda muestra el dinero vendido en el filtro (función nueva en la base de datos) |
 | 2026-12-22 | `a8cfab1` | Google: la ruta de diagnóstico /api/auth/google/debug se queda activa (decisión de Andrés) |
 | 2026-12-22 | `5b25d58` | Dorado de la marca (#9c6900) en correos y landing, sin perder legibilidad |
 | 2026-11-19 | `7ad7e86` | Agregar cláusula de Facturación Electrónica al contrato y a los T&C |
@@ -47,6 +48,5 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 | 2026-08-27 | `f763291` | Nueva estructura de 4 planes: Basic, Startup, Pyme, Enterprise |
 | 2026-08-26 | `aa715f2` | Crear cliente: retirar página de entrada, agregar CRM/horario/días/plan (#134) |
 | 2026-08-26 | `1190f95` | Agenda pop-up: arreglar salto de scroll al abrir (#133) |
-| 2026-08-26 | `e81c505` | Agenda pop-up: título/subtítulo con el mismo texto que #contacto (#132) |
 
-_Se muestran los 40 más recientes de 116. Para ver todos: `git log -- src/app/page.tsx src/app/landing.tsx src/app/landing.css src/app/agendar-widget.tsx src/app/ecosistema-demo.tsx src/app/terminos/ src/app/privacidad/ src/app/api/agendar/ src/app/api/auth/google/ src/lib/agendar.ts src/lib/google.ts`._
+_Se muestran los 40 más recientes de 117. Para ver todos: `git log -- src/app/page.tsx src/app/landing.tsx src/app/landing.css src/app/agendar-widget.tsx src/app/ecosistema-demo.tsx src/app/terminos/ src/app/privacidad/ src/app/api/agendar/ src/app/api/auth/google/ src/lib/agendar.ts src/lib/google.ts`._

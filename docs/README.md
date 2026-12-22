@@ -97,7 +97,7 @@ _Si tu visor no dibuja el diagrama, las tablas de abajo dicen lo mismo._
 
 | Módulo | Qué es | Pendientes abiertos |
 |---|---|---:|
-| [Ventas](modulos/ventas/README.md) | Registrar una venta en una sola pantalla, ver el historial, descargarlo y proyectar. | 1 |
+| [Ventas](modulos/ventas/README.md) | Registrar una venta en una sola pantalla, ver el historial, descargarlo y proyectar. | 0 |
 | [CRM](modulos/crm/README.md) | Clientes, su ficha con perfil de compra y calificación, y (solo en modo leads) el embudo de etapas. | 1 |
 | [Inventario](modulos/inventario/README.md) | Productos y servicios, stock con lotes, recetas, proveedores y proyecciones. | 1 |
 | [Promociones y descuentos](modulos/promociones/README.md) | Campañas de descuento, 2x1 y «lleve X gratis», su desempeño y los cupones de los clientes. | 0 |

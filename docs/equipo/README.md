@@ -22,5 +22,6 @@
 | Archivo | Para qué sirve |
 |---|---|
 | [`incorporacion.md`](incorporacion.md) | Guía para quien llega nuevo: qué leer, qué accesos pedir, cómo correrlo en local, cómo hacer un cambio sin romper nada y un glosario. |
+| [`seguridad-de-cuentas.md`](seguridad-de-cuentas.md) | La verificación en dos pasos de cada servicio del proyecto (GitHub, Supabase, Vercel, Claude, Resend, Wompi, Google): dónde se activa, qué guardar y qué cuidar. |
 | [`ideas-futuras.md`](ideas-futuras.md) | Ideas anotadas para no perderlas, que **no se construyen** hasta que haya un caso real. |
 | [`pendientes.md`](pendientes.md) | Cabos sueltos del equipo (por ejemplo, el repaso general de la plataforma y las plantillas por tipo de negocio). |

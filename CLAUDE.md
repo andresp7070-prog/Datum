@@ -21,6 +21,7 @@ Hasta el 2026-12-22 este archivo tenía casi todo el proyecto (~400 KB). Se divi
 | Marca, colores, tipografías, logo | [`docs/marca/README.md`](docs/marca/README.md) (el brand book está en `Oficina-Datum/MARCA.md`) |
 | Qué está pendiente | [`docs/pendientes.md`](docs/pendientes.md) (índice) |
 | Incorporar a alguien nuevo | [`docs/equipo/incorporacion.md`](docs/equipo/incorporacion.md) |
+| Proteger las cuentas del equipo (verificación en dos pasos) | [`docs/equipo/seguridad-de-cuentas.md`](docs/equipo/seguridad-de-cuentas.md) |
 
 **Los módulos** (cada uno es `docs/modulos/<nombre>/`): `resumen`, `ventas`, `crm`, `inventario`, `pyg`, `nomina`, `promociones`, `panel-de-control`, `devoluciones-y-garantias`, `apartados`, `puntos-de-venta`, `facturacion-electronica`, `cobros-y-suscripciones`, `admin`, `landing-y-agendamiento`, `correos`, `cuenta-y-sesion`, `importacion-de-datos`.
 

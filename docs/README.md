@@ -147,6 +147,7 @@ _Si tu visor no dibuja el diagrama, las tablas de abajo dicen lo mismo._
 | Cambiar colores, tipografías o el logo | [`marca/README.md`](marca/README.md). |
 | Publicar un cambio | [`CLAUDE.md`](../CLAUDE.md) (sección «Ambiente de pruebas») y [`plataforma/ambientes-y-flujo-de-trabajo.md`](plataforma/ambientes-y-flujo-de-trabajo.md). |
 | Sumar a una persona nueva al equipo | [`equipo/incorporacion.md`](equipo/incorporacion.md). |
+| Proteger una cuenta (verificación en dos pasos) | [`equipo/seguridad-de-cuentas.md`](equipo/seguridad-de-cuentas.md). |
 | Saber qué está pendiente | [`pendientes.md`](pendientes.md). |
 
 ## Cómo se mantiene esto al día

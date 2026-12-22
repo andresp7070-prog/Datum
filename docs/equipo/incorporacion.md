@@ -11,7 +11,7 @@ Esta guía te lleva de «no sé qué es Datum» a «puedo hacer un cambio sin ro
 
 ## 2. Pide tus accesos (a Andrés, cada uno con tu propia cuenta)
 
-**Nunca compartas ni pidas una contraseña, una llave o un token por chat, correo o archivo.** Se te invita al servicio con tu propia cuenta. Pide solo lo que tu rol necesita:
+**Antes de recibir cualquier acceso, activa la verificación en dos pasos en tu cuenta de ese servicio** (guía paso a paso: [`seguridad-de-cuentas.md`](seguridad-de-cuentas.md)). **Nunca compartas ni pidas una contraseña, una llave o un token por chat, correo o archivo.** Se te invita al servicio con tu propia cuenta. Pide solo lo que tu rol necesita:
 
 | Servicio | Para qué |
 |---|---|

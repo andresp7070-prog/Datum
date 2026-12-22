@@ -151,10 +151,11 @@ export default async function VentasPage({
   if (hastaExclusivo) consultaLista = consultaLista.lt("fecha", hastaExclusivo);
   if (puntoSeleccionado) consultaLista = consultaLista.eq("punto_venta_id", puntoSeleccionado);
 
-  // Las tarjetas "de hoy" y su comparación contra el promedio salen de su
-  // propia consulta liviana (solo fecha, monto y si está anulada, de los
-  // últimos 30 días) — así no dependen del filtro: con un rango viejo, o con
-  // la página 3, "Ventas de hoy" seguiría siendo la de hoy.
+  // "Vendido hoy" y su comparación contra el promedio salen de su propia
+  // consulta liviana (solo fecha, monto y si está anulada, de los últimos 30
+  // días) — así no dependen del filtro: con un rango viejo, o con la página 3,
+  // "Vendido hoy" seguiría siendo el de hoy. (La tarjeta de la izquierda, en
+  // cambio, sí sigue al filtro: ver `conteoFiltroPromesa` más abajo.)
   const inicioVentanaHoy = inicioDelDia(sumarDias(hoy, -30));
 
   // Las tarjetas arrancan YA y siguen en segundo plano mientras llega la lista: las marcas de
@@ -172,6 +173,30 @@ export default async function VentasPage({
   });
   // Si la pantalla termina antes que las tarjetas (ej. error en la lista), que no quede suelto.
   ligerasPromesa.catch(() => undefined);
+
+  // Primera tarjeta: cuántas ventas hay en el filtro activo, sin contar las anuladas (igual que el
+  // resto de las cifras de arriba). Es una consulta aparte que solo cuenta —no trae filas, así que
+  // el tope de 1.000 de Supabase no la afecta— y arranca ya, junto con la lista. Nunca "rompe": si
+  // falla, devuelve el error y solo esta tarjeta avisa; la lista y "Vendido hoy" siguen cargando.
+  let consultaConteoFiltro = supabase
+    .from("ventas")
+    .select("id", { count: "exact", head: true })
+    .eq("empresa_id", empresaId)
+    .eq("anulada", false);
+  if (desdeInstante) consultaConteoFiltro = consultaConteoFiltro.gte("fecha", desdeInstante);
+  if (hastaExclusivo) consultaConteoFiltro = consultaConteoFiltro.lt("fecha", hastaExclusivo);
+  if (puntoSeleccionado) {
+    consultaConteoFiltro = consultaConteoFiltro.eq("punto_venta_id", puntoSeleccionado);
+  }
+  const conteoFiltroPromesa: Promise<{ count: number | null; error: string | null }> = Promise.resolve(
+    consultaConteoFiltro,
+  ).then(
+    ({ count, error }) => ({ count: error ? null : count, error: error ? error.message : null }),
+    (fallo: unknown) => ({
+      count: null,
+      error: fallo instanceof Error ? fallo.message : "no se pudo consultar",
+    }),
+  );
 
   const {
     data,
@@ -261,8 +286,9 @@ export default async function VentasPage({
     }
   }
 
-  // Las tarjetas "de hoy" (empezaron antes de la lista, normalmente ya terminaron).
+  // Las tarjetas (empezaron antes de la lista, normalmente ya terminaron).
   const ligeras = await ligerasPromesa;
+  const conteoFiltro = await conteoFiltroPromesa;
 
   const paramsCsv = parametrosDelFiltro(filtro).toString();
   const enlaceCsv = paramsCsv ? `/ventas/exportar?${paramsCsv}` : "/ventas/exportar";
@@ -273,8 +299,19 @@ export default async function VentasPage({
   const ventasHoy = ligeras.data.filter(
     (venta) => diaDeColombia(venta.fecha) === hoy && !venta.anulada,
   );
-  const totalVentasHoy = ventasHoy.length;
   const totalVendidoHoy = ventasHoy.reduce((suma, venta) => suma + Number(venta.monto), 0);
+
+  // Primera tarjeta: las ventas del filtro, sin las anuladas. El total del encabezado ("1–100 de N")
+  // sí las incluye —siguen viéndose en la lista, marcadas—, así que la diferencia se avisa en la
+  // tarjeta en vez de dejar dos números distintos sin explicación.
+  const ventasDelFiltro = conteoFiltro.count;
+  const anuladasDelFiltro = ventasDelFiltro === null ? 0 : Math.max(0, total - ventasDelFiltro);
+  const etiquetaVentasDelFiltro =
+    filtro.modo === "todo"
+      ? "Ventas en total"
+      : filtro.modo === "rango"
+        ? "Ventas del período"
+        : "Ventas del último mes";
 
   const vendidoPorDia: Record<string, number> = {};
   for (const venta of ligeras.data) {
@@ -355,17 +392,37 @@ export default async function VentasPage({
         </p>
       )}
 
-      {ligeras.error || ligeras.excedido ? (
-        <p className="mb-6 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+      {/* Cada tarjeta falla por separado: la de "Vendido hoy" y la del filtro salen de consultas
+          distintas, y que una falle no tapa a la otra ni a la lista. */}
+      {(ligeras.error || ligeras.excedido) && (
+        <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
           No se pudieron calcular las ventas de hoy
           {ligeras.error ? `: ${ligeras.error}` : " (hay demasiadas ventas en los últimos 30 días)"}.
         </p>
-      ) : (
-        <div className="mb-6 grid grid-cols-2 gap-4 sm:w-96">
-          <div className="rounded-xl border border-gray-200 p-4">
-            <p className="text-xs text-gray-400">Ventas de hoy</p>
-            <p className="text-lg font-semibold text-gray-900">{totalVentasHoy}</p>
-          </div>
+      )}
+      <div className="mb-6 grid grid-cols-2 gap-4 sm:w-96">
+        <div className="rounded-xl border border-gray-200 p-4">
+          <p className="text-xs text-gray-400">{etiquetaVentasDelFiltro}</p>
+          {ventasDelFiltro !== null ? (
+            <>
+              <p className="text-lg font-semibold text-gray-900">
+                {ventasDelFiltro.toLocaleString("es-CO")}
+              </p>
+              {anuladasDelFiltro > 0 && (
+                <p className="mt-1 text-xs text-gray-400">
+                  {anuladasDelFiltro === 1
+                    ? "1 anulada no se cuenta"
+                    : `${anuladasDelFiltro.toLocaleString("es-CO")} anuladas no se cuentan`}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="mt-1 text-xs font-medium text-red-700">
+              No se pudo calcular{conteoFiltro.error ? `: ${conteoFiltro.error}` : ""}
+            </p>
+          )}
+        </div>
+        {!(ligeras.error || ligeras.excedido) && (
           <div className="rounded-xl border border-gray-200 p-4">
             <p className="text-xs text-gray-400">Vendido hoy</p>
             <p className="text-lg font-semibold text-gray-900">
@@ -389,8 +446,8 @@ export default async function VentasPage({
               <p className="mt-1 text-xs text-gray-400">Aún no hay suficientes días para comparar</p>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {errorMarcasDevolucion && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">

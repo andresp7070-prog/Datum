@@ -29,6 +29,7 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 - Precios, planes y el 15 % de descuento anual están en `landing.tsx` (constante PLANES): si cambian, actualizar también el contrato (`aceptar-terminos/contrato.tsx`), los T&C y "Crear cliente".
 - La demostración animada (`ecosistema-demo.tsx`) todavía dibuja la etapa "Cerrado" y las "Interacciones" en su CRM de ejemplo: Andrés decidió dejarla así.
+- Dorado: `#9c6900` sobre fondo claro; sobre las franjas azul marino y en el modo oscuro se usa su tono claro `#e3a748` (con `#9c6900` ahí el contraste baja a 3,6–4,0). Si agregas algo dorado, elige según el fondo: ver `docs/marca/README.md`.
 
 ## Pantallas, rutas y código
 

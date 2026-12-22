@@ -364,7 +364,7 @@
      (no solo el hero). Puramente decorativa, sin texto. */
   .progreso-scroll {
     position: fixed; top: 0; left: 0; height: 3px; width: 0%; z-index: 100;
-    background: #e3a748; pointer-events: none;
+    background: var(--highlight); pointer-events: none;
   }
 
   /* Por debajo de este ancho, dos columnas + encabezado en 1 sola línea
@@ -895,6 +895,11 @@
     transition: background 0.2s ease, transform 0.2s ease;
   }
   .btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
+  /* Botón dentro de la tarjeta azul marino del agendamiento (solo sale cuando no hay
+     horarios que mostrar): con el dorado claro y texto crema el contraste era 2:1;
+     con el dorado de la marca (#9c6900) y texto blanco es 4,7:1. */
+  .agenda-formulario .btn { background: #9c6900; color: #ffffff; }
+  .agenda-formulario .btn:hover { background: #7f5500; }
   .chapter-cta { text-align: center; margin-top: 32px; }
 
   /* --- Formulario de agendamiento (último segmento antes del footer) --- */

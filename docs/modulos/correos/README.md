@@ -29,6 +29,7 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 - Ningún correo debe bloquear su operación principal si el envío falla.
 - Colores y tipografías de los correos deben seguir la marca (ver marca/README).
+- El dorado de los correos es `#9c6900` (no `#e3a748`): los correos tienen fondo claro. Una insignia dorada lleva el texto en blanco.
 
 ## Pantallas, rutas y código
 

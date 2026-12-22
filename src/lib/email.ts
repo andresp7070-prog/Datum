@@ -180,7 +180,7 @@ export async function enviarCorreoBienvenida({
     </tr>
     <tr>
       <td style="padding:20px 32px 0 32px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #e3a748; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #9c6900; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
           <tr>
             <td style="padding:16px 20px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif; font-size:14px; color:#14151f;">
@@ -226,7 +226,7 @@ export async function enviarCorreoFinDePrueba({
   const filas = `
     <tr>
       <td style="padding:16px 32px 0 32px; font-family:'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif; font-size:15px; line-height:1.7; color:#14151f;">
-        Te quedan <span style="display:inline-block; background-color:#e3a748; color:#1a1b33; font-weight:700; padding:2px 10px; border-radius:6px;" bgcolor="#e3a748">${dias}</span> de tu prueba gratuita de 15 días en Datum.
+        Te quedan <span style="display:inline-block; background-color:#9c6900; color:#ffffff; font-weight:700; padding:2px 10px; border-radius:6px;" bgcolor="#9c6900">${dias}</span> de tu prueba gratuita de 15 días en Datum.
         <br /><br />
         Para que <strong>${nombreEmpresa}</strong> siga funcionando sin interrupciones, agrega tu método de pago antes de que termine tu prueba.
       </td>
@@ -259,7 +259,7 @@ export async function enviarCorreoPagoFallido({
     </tr>
     <tr>
       <td style="padding:18px 32px 0 32px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #e3a748; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #9c6900; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
           <tr>
             <td style="padding:14px 20px; font-family:'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif; font-size:14px; line-height:1.5; color:#1a1b33; font-weight:600;">
               Cuando puedas, actualiza tu método de pago y volvemos a intentar el cobro.
@@ -312,7 +312,7 @@ export async function enviarCorreoReunionAgendada({
     </tr>
     <tr>
       <td style="padding:20px 32px 0 32px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #e3a748; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #9c6900; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
           <tr>
             <td style="padding:16px 20px; font-family:'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif; font-size:14px; color:#14151f;">
               <span style="color:#5b5d6e;">Tu reunión</span><br />
@@ -365,7 +365,7 @@ export async function enviarCorreoPruebaActivada({
     </tr>
     <tr>
       <td style="padding:20px 32px 0 32px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #e3a748; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #9c6900; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
           <tr>
             <td style="padding:16px 20px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif; font-size:14px; color:#14151f;">
@@ -474,7 +474,7 @@ export async function enviarCorreoMetodoPagoAgregado({
     </tr>
     <tr>
       <td style="padding:16px 32px 0 32px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #e3a748; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #9c6900; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
           <tr>
             <td style="padding:14px 20px; font-family:'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif; font-size:15px; font-weight:700; color:#14151f;">
               ${descripcionMetodo}
@@ -519,7 +519,7 @@ export async function enviarCorreoPagoRealizado({
     </tr>
     <tr>
       <td style="padding:20px 32px 0 32px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #e3a748; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #9c6900; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
           <tr>
             <td style="padding:16px 20px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif; font-size:14px; color:#14151f;">
@@ -588,7 +588,7 @@ export async function enviarCorreoPagoRealizadoDesglosado({
     </tr>
     <tr>
       <td style="padding:20px 32px 0 32px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #e3a748; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #9c6900; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
           <tr>
             <td style="padding:16px 20px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif; font-size:14px; color:#14151f;">
@@ -636,7 +636,7 @@ export async function enviarCorreoCambioPlan({
     </tr>
     <tr>
       <td style="padding:18px 32px 0 32px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #e3a748; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f6f0; border-left:4px solid #9c6900; border-radius:0 8px 8px 0;" bgcolor="#f8f6f0">
           <tr>
             <td style="padding:14px 20px; font-family:'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif; font-size:14px; line-height:1.5; color:#1a1b33; font-weight:600;">
               Este nuevo monto se cobra a partir de tu próximo cobro programado. No se cobra ninguna diferencia ahora, ni se prorratea el mes en curso.

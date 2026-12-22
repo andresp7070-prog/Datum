@@ -5,7 +5,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 > Cada carpeta de `docs/` guarda sus propios pendientes en un archivo `pendientes.md` (texto movido sin cambios desde `CLAUDE.md` el 2026-12-22). Esta página es el **índice**: se rellena sola con `python3 docs/herramientas/actualizar_mapas.py`.
 
 <!-- generado:inicio indice -->
-**31 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
+**30 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
 
 | Carpeta | Abiertos | Resueltos |
 |---|---:|---:|
@@ -29,7 +29,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 | [Estado de pérdidas y ganancias (P y G)](modulos/pyg/pendientes.md) | 0 | 0 |
 | [Resumen](modulos/resumen/pendientes.md) | 0 | 0 |
 | [Ventas](modulos/ventas/pendientes.md) | 0 | 0 |
-| [Plataforma](plataforma/pendientes.md) | 6 | 6 |
+| [Plataforma](plataforma/pendientes.md) | 5 | 7 |
 
 ### Empresa  ([abrir](empresa/pendientes.md))
 
@@ -90,5 +90,4 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 - Ruta temporal de diagnóstico /api/auth/google/debug (anotado 2026-12-22, al ordenar la documentación)
 - src/lib/imagenes.ts no lo importa ningún archivo (anotado 2026-12-22)
 - Al fusionar a main la rama con el SQL de velocidad (anotado 2026-12-22)
-- El dorado de la marca sigue sin unificar en la landing y en un correo (anotado 2026-12-22)
 <!-- generado:fin indice -->

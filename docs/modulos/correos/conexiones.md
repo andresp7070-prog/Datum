@@ -46,3 +46,4 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 
 - Ningún correo debe bloquear su operación principal si el envío falla.
 - Colores y tipografías de los correos deben seguir la marca (ver marca/README).
+- El dorado de los correos es `#9c6900` (no `#e3a748`): los correos tienen fondo claro. Una insignia dorada lleva el texto en blanco.

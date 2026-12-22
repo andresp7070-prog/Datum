@@ -3391,12 +3391,27 @@ returns uuid language sql stable security definer set search_path = public as $$
   select punto_venta_id from perfiles where id = auth.uid();
 $$;
 
+-- REGLA PARA TODA POLÍTICA (agregado 2026-12-22): las funciones de seguridad se
+-- escriben SIEMPRE envueltas en un select — (select mi_empresa_id()),
+-- (select es_admin()), (select mi_punto_venta_id()) y (select auth.uid()) — y
+-- nunca sueltas (mi_empresa_id()). Suelta, Postgres vuelve a ejecutarla una vez
+-- por CADA fila que lee de la tabla (son funciones security definer, que no
+-- puede simplificar); envuelta, la ejecuta una sola vez por consulta y reutiliza
+-- el resultado. Medido en una copia local con 30.000 ventas: las vistas del
+-- Estado de pérdidas y ganancias, del CRM y de Insights tardaban entre 4 y 20
+-- veces más con las políticas sueltas. Quién ve y quién puede modificar qué NO
+-- cambia (se probó con 6 tipos de usuario sobre las 57 tablas con RLS). Las 8
+-- políticas de storage.objects (más abajo) se dejaron como estaban a propósito:
+-- ahí no hay volumen que lo justifique. Las funciones en sí (mi_empresa_id(),
+-- es_admin(), mi_punto_venta_id()) y los triggers NO se envuelven: la regla es
+-- solo para lo que va dentro de una política.
+--
 -- Políticas: mismo patrón repetido en cada tabla con empresa_id
 create policy "ver mi propia empresa" on empresas
-  for select using (id = mi_empresa_id() or es_admin());
+  for select using (id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mis puntos de venta" on puntos_venta
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 -- Solo permite actualizar (nunca crear ni borrar) la propia fila de empresa.
 -- En la práctica, el código de la aplicación que escribe acá con la sesión
@@ -3405,215 +3420,215 @@ create policy "ver mis puntos de venta" on puntos_venta
 -- resto de campos (plan, módulos activos, etc.) siguen siendo de
 -- administración manual.
 create policy "actualizar mi propia empresa" on empresas
-  for update using (id = mi_empresa_id() or es_admin())
-  with check (id = mi_empresa_id() or es_admin());
+  for update using (id = (select mi_empresa_id()) or (select es_admin()))
+  with check (id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mi propio perfil" on perfiles
-  for select using (id = auth.uid() or es_admin());
+  for select using (id = (select auth.uid()) or (select es_admin()));
 
 create policy "actualizar mi propio perfil" on perfiles
-  for update using (id = auth.uid() or es_admin())
-  with check (id = auth.uid() or es_admin());
+  for update using (id = (select auth.uid()) or (select es_admin()))
+  with check (id = (select auth.uid()) or (select es_admin()));
 
 -- Personal, no de empresa: cada quien conecta y ve solo su propia cuenta de
 -- Google, nadie más (ni siquiera el admin) necesita leer este token.
 create policy "ver mi propia integracion de google" on integraciones_google
-  for all using (perfil_id = auth.uid()) with check (perfil_id = auth.uid());
+  for all using (perfil_id = (select auth.uid())) with check (perfil_id = (select auth.uid()));
 
 -- No es un dato de ninguna empresa en particular (como festivos) — cualquier
 -- persona con sesión puede leerlas, para que el pop-up funcione.
 create policy "ver actualizaciones con sesión activa" on actualizaciones
-  for select using (auth.uid() is not null);
+  for select using ((select auth.uid()) is not null);
 
 create policy "ver mis diagnosticos" on diagnosticos
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mis suscripciones" on suscripciones
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 -- Con puntos_venta: si mi perfil está limitado a un punto (mi_punto_venta_id()
 -- no es null), solo veo las filas de ese punto. Si no está limitado (caso de
 -- casi todas las empresas), veo toda la empresa igual que siempre.
 create policy "ver mis ventas" on ventas
   for all using (
-    (empresa_id = mi_empresa_id()
-      and (mi_punto_venta_id() is null or punto_venta_id = mi_punto_venta_id()))
-    or es_admin()
+    (empresa_id = (select mi_empresa_id())
+      and ((select mi_punto_venta_id()) is null or punto_venta_id = (select mi_punto_venta_id())))
+    or (select es_admin())
   );
 
 create policy "ver mis etapas de crm" on crm_etapas
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mi crm" on crm_contactos
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mis responsables de crm" on crm_responsables
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mi inventario" on inventario_items
   for all using (
-    (empresa_id = mi_empresa_id()
-      and (mi_punto_venta_id() is null or punto_venta_id = mi_punto_venta_id()))
-    or es_admin()
+    (empresa_id = (select mi_empresa_id())
+      and ((select mi_punto_venta_id()) is null or punto_venta_id = (select mi_punto_venta_id())))
+    or (select es_admin())
   );
 
 create policy "ver mis proveedores" on proveedores
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mis finanzas" on finanzas_movimientos
   for all using (
-    (empresa_id = mi_empresa_id()
-      and (mi_punto_venta_id() is null or punto_venta_id = mi_punto_venta_id()))
-    or es_admin()
+    (empresa_id = (select mi_empresa_id())
+      and ((select mi_punto_venta_id()) is null or punto_venta_id = (select mi_punto_venta_id())))
+    or (select es_admin())
   );
 
 create policy "ver mis pasivos" on pasivos
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mis promociones" on promociones
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mis apartados" on apartados
   for all using (
-    (empresa_id = mi_empresa_id()
-      and (mi_punto_venta_id() is null or punto_venta_id = mi_punto_venta_id()))
-    or es_admin()
+    (empresa_id = (select mi_empresa_id())
+      and ((select mi_punto_venta_id()) is null or punto_venta_id = (select mi_punto_venta_id())))
+    or (select es_admin())
   );
 
 create policy "ver items de mis apartados" on apartados_items
   for all using (
-    apartado_id in (select id from apartados where empresa_id = mi_empresa_id())
-    or es_admin()
+    apartado_id in (select id from apartados where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver abonos de mis apartados" on apartados_abonos
   for all using (
-    apartado_id in (select id from apartados where empresa_id = mi_empresa_id())
-    or es_admin()
+    apartado_id in (select id from apartados where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 -- Tablas sin empresa_id directo: se filtran a través de su tabla padre
 create policy "ver interacciones de mi crm" on crm_interacciones
   for all using (
-    contacto_id in (select id from crm_contactos where empresa_id = mi_empresa_id())
-    or es_admin()
+    contacto_id in (select id from crm_contactos where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver campos de mis etapas de crm" on crm_etapa_campos
   for all using (
-    etapa_id in (select id from crm_etapas where empresa_id = mi_empresa_id())
-    or es_admin()
+    etapa_id in (select id from crm_etapas where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver eventos de calendar de mi crm" on crm_eventos_calendar
   for all using (
-    contacto_id in (select id from crm_contactos where empresa_id = mi_empresa_id())
-    or es_admin()
+    contacto_id in (select id from crm_contactos where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver historial de mi crm" on crm_historial_contacto
   for all using (
-    contacto_id in (select id from crm_contactos where empresa_id = mi_empresa_id())
-    or es_admin()
+    contacto_id in (select id from crm_contactos where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver mis campos generales de crm" on crm_campos_generales
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver movimientos de mi inventario" on inventario_movimientos
   for all using (
-    item_id in (select id from inventario_items where empresa_id = mi_empresa_id())
-    or es_admin()
+    item_id in (select id from inventario_items where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver lotes de mi inventario" on inventario_lotes
   for all using (
-    item_id in (select id from inventario_items where empresa_id = mi_empresa_id())
-    or es_admin()
+    item_id in (select id from inventario_items where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver receta de mi inventario" on inventario_receta
   for all using (
-    item_resultante_id in (select id from inventario_items where empresa_id = mi_empresa_id())
-    or es_admin()
+    item_resultante_id in (select id from inventario_items where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver items de mis ventas" on ventas_items
   for all using (
-    venta_id in (select id from ventas where empresa_id = mi_empresa_id())
-    or es_admin()
+    venta_id in (select id from ventas where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver productos de mis promociones" on promocion_items
   for all using (
-    promocion_id in (select id from promociones where empresa_id = mi_empresa_id())
-    or es_admin()
+    promocion_id in (select id from promociones where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver mis devoluciones" on devoluciones
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver items de mis devoluciones" on devoluciones_items
   for all using (
-    devolucion_id in (select id from devoluciones where empresa_id = mi_empresa_id())
-    or es_admin()
+    devolucion_id in (select id from devoluciones where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver mis cupones" on cupones
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mis empleados" on empleados
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mis periodos de nomina" on nomina_periodos
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver detalles de mi nomina" on nomina_detalles
   for all using (
-    periodo_id in (select id from nomina_periodos where empresa_id = mi_empresa_id())
-    or es_admin()
+    periodo_id in (select id from nomina_periodos where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver vacaciones de mis empleados" on nomina_vacaciones
   for all using (
-    empleado_id in (select id from empleados where empresa_id = mi_empresa_id())
-    or es_admin()
+    empleado_id in (select id from empleados where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 create policy "ver resumen de insights de mi empresa" on insights_resumen_ia
-  for all using (empresa_id = mi_empresa_id() or es_admin());
+  for all using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 -- Sin empresa_id: no hay "mi_empresa_id() = ..." posible acá. Solo la cuenta
 -- de administrador puede ver o tocar las finanzas propias de Datum.
 create policy "solo admin ve pasivos de datum" on datum_pasivos
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 create policy "solo admin ve movimientos de datum" on datum_movimientos
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 create policy "solo admin ve etapas de leads de datum" on datum_crm_etapas
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 create policy "solo admin ve campos de etapas de leads de datum" on datum_crm_etapa_campos
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 create policy "solo admin ve campos generales de leads de datum" on datum_crm_campos_generales
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 create policy "solo admin ve leads de datum" on datum_leads
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 create policy "solo admin ve responsables de leads de datum" on datum_responsables
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 create policy "solo admin ve interacciones de leads de datum" on datum_crm_interacciones
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 create policy "solo admin ve eventos de calendar de leads de datum" on datum_crm_eventos_calendar
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 create policy "solo admin ve historial de leads de datum" on datum_crm_historial_lead
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 -- ------------------------------------------------------------
 -- Tablas de referencia, sin empresa_id: planes, festivos, nomina_parametros_legales
@@ -3637,17 +3652,17 @@ alter table nomina_parametros_legales enable row level security;
 create policy "leer planes (con sesión)" on planes
   for select to authenticated using (true);
 create policy "solo admin modifica planes" on planes
-  for all to authenticated using (es_admin()) with check (es_admin());
+  for all to authenticated using ((select es_admin())) with check ((select es_admin()));
 
 create policy "leer festivos (con sesión)" on festivos
   for select to authenticated using (true);
 create policy "solo admin modifica festivos" on festivos
-  for all to authenticated using (es_admin()) with check (es_admin());
+  for all to authenticated using ((select es_admin())) with check ((select es_admin()));
 
 create policy "leer nomina_parametros_legales (con sesión)" on nomina_parametros_legales
   for select to authenticated using (true);
 create policy "solo admin modifica nomina_parametros_legales" on nomina_parametros_legales
-  for all to authenticated using (es_admin()) with check (es_admin());
+  for all to authenticated using ((select es_admin())) with check ((select es_admin()));
 
 -- ============================================================
 -- STORAGE — fotos de productos
@@ -4338,12 +4353,12 @@ create index if not exists suscripcion_cobros_suscripcion_id_idx
 -- cliente) puede cambiarlo — el cliente se queda con permiso de lectura.
 drop policy if exists "ver mis suscripciones" on suscripciones;
 create policy "ver mis suscripciones" on suscripciones
-  for select using (empresa_id = mi_empresa_id() or es_admin());
+  for select using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 create policy "ver mis cobros" on suscripcion_cobros
   for select using (
-    suscripcion_id in (select id from suscripciones where empresa_id = mi_empresa_id())
-    or es_admin()
+    suscripcion_id in (select id from suscripciones where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 -- Cuánto se queda Wompi de comisión por cada cobro aprobado, y cuánto le
@@ -4381,7 +4396,7 @@ alter table metodos_pago enable row level security;
 create index if not exists metodos_pago_empresa_id_idx on metodos_pago (empresa_id);
 
 create policy "ver mis metodos de pago" on metodos_pago
-  for select using (empresa_id = mi_empresa_id() or es_admin());
+  for select using (empresa_id = (select mi_empresa_id()) or (select es_admin()));
 
 -- Marcar cuál es la predeterminada y borrar una que ya no sirve sí quedan
 -- abiertas a la sesión normal del cliente — a diferencia de crear una (que
@@ -4390,11 +4405,11 @@ create policy "ver mis metodos de pago" on metodos_pago
 -- filas que ya pasaron por ese proceso, así que no hay nada que proteger
 -- con la llave de servicio.
 create policy "actualizar mis metodos de pago" on metodos_pago
-  for update using (empresa_id = mi_empresa_id())
-  with check (empresa_id = mi_empresa_id());
+  for update using (empresa_id = (select mi_empresa_id()))
+  with check (empresa_id = (select mi_empresa_id()));
 
 create policy "borrar mis metodos de pago" on metodos_pago
-  for delete using (empresa_id = mi_empresa_id());
+  for delete using (empresa_id = (select mi_empresa_id()));
 
 -- Sin política de insert a propósito: crear un método de pago exige
 -- haberlo tokenizado con Wompi primero, así que solo la llave de servicio
@@ -4505,8 +4520,8 @@ create index if not exists facturas_electronicas_venta_id_idx
 
 create policy "ver mis facturas electronicas" on facturas_electronicas
   for all using (
-    venta_id in (select id from ventas where empresa_id = mi_empresa_id())
-    or es_admin()
+    venta_id in (select id from ventas where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 -- ============================================================
@@ -4575,7 +4590,7 @@ create index if not exists integraciones_factus_empresa_id_idx
 -- lee lo que necesita con la llave de servicio desde el servidor (ver
 -- src/lib/supabase/admin.ts), nunca con la sesión normal.
 create policy "solo admin ve integraciones de factus" on integraciones_factus
-  for all using (es_admin()) with check (es_admin());
+  for all using ((select es_admin())) with check ((select es_admin()));
 
 -- ============================================================
 -- ACTIVAR/DESACTIVAR UNA EMPRESA DESDE EL ADMIN (agregado 2026-11-19)
@@ -4692,9 +4707,9 @@ create policy "ver mis notas credito electronicas" on notas_credito_electronicas
     factura_electronica_id in (
       select fe.id from facturas_electronicas fe
       join ventas v on v.id = fe.venta_id
-      where v.empresa_id = mi_empresa_id()
+      where v.empresa_id = (select mi_empresa_id())
     )
-    or es_admin()
+    or (select es_admin())
   );
 
 -- ============================================================
@@ -4742,9 +4757,9 @@ create policy "ver mis notas debito electronicas" on notas_debito_electronicas
     factura_electronica_id in (
       select fe.id from facturas_electronicas fe
       join ventas v on v.id = fe.venta_id
-      where v.empresa_id = mi_empresa_id()
+      where v.empresa_id = (select mi_empresa_id())
     )
-    or es_admin()
+    or (select es_admin())
   );
 
 -- ============================================================
@@ -4801,8 +4816,8 @@ create unique index if not exists notas_credito_devoluciones_una_viva_idx
 drop policy if exists "ver mis notas credito de devoluciones" on notas_credito_devoluciones;
 create policy "ver mis notas credito de devoluciones" on notas_credito_devoluciones
   for all using (
-    devolucion_id in (select id from devoluciones where empresa_id = mi_empresa_id())
-    or es_admin()
+    devolucion_id in (select id from devoluciones where empresa_id = (select mi_empresa_id()))
+    or (select es_admin())
   );
 
 -- ============================================================

@@ -5,7 +5,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 > Cada carpeta de `docs/` guarda sus propios pendientes en un archivo `pendientes.md` (texto movido sin cambios desde `CLAUDE.md` el 2026-12-22). Esta página es el **índice**: se rellena sola con `python3 docs/herramientas/actualizar_mapas.py`.
 
 <!-- generado:inicio indice -->
-**29 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
+**30 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
 
 | Carpeta | Abiertos | Resueltos |
 |---|---:|---:|
@@ -28,7 +28,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 | [Puntos de venta y kiosko](modulos/puntos-de-venta/pendientes.md) | 0 | 0 |
 | [Estado de pérdidas y ganancias (P y G)](modulos/pyg/pendientes.md) | 0 | 0 |
 | [Resumen](modulos/resumen/pendientes.md) | 0 | 0 |
-| [Ventas](modulos/ventas/pendientes.md) | 0 | 0 |
+| [Ventas](modulos/ventas/pendientes.md) | 1 | 0 |
 | [Plataforma](plataforma/pendientes.md) | 4 | 8 |
 
 ### Empresa  ([abrir](empresa/pendientes.md))
@@ -82,6 +82,10 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 ### Landing pública y agendamiento  ([abrir](modulos/landing-y-agendamiento/pendientes.md))
 
 - La demostración animada de la landing todavía muestra la etapa "Cerrado" y la sección "Interacciones" en su CRM de ejemplo (descubierto 2026-12-17,…
+
+### Ventas  ([abrir](modulos/ventas/pendientes.md))
+
+- Correr migraciones/2026-12-22-total-vendido-periodo.sql en las dos bases (Datum-test-first y Datum)
 
 ### Plataforma  ([abrir](plataforma/pendientes.md))
 

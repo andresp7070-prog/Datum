@@ -93,6 +93,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 | `deshacer_venta` | función | — |
 | `incrementar_monto_venta` | función | — |
 | `registrar_venta` | función | Puntos de venta y kiosko |
+| `total_vendido_periodo` | función | — |
 | `ventas` | tabla | Administrador (panel de Andrés), CRM, Devoluciones y garantías (con cupones), Estado de pérdidas y ganancias (P y G), Facturación electrónica (Factus), Inventario, Panel de control (Insights), Promociones y descuentos |
 | `ventas_items` | tabla | Devoluciones y garantías (con cupones), Estado de pérdidas y ganancias (P y G), Inventario, Panel de control (Insights) |
 | `vista_resumen_ventas` | vista | CRM, Panel de control (Insights) |
@@ -133,3 +134,4 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 - `registrar_venta()` es UNA operación: nunca reemplazarla por varias llamadas desde la pantalla (si algo falla, no debe quedar información a medias).
 - Si cambia la forma de `ventas` o `ventas_items`, revisar las 13 vistas, el importador histórico, apartados (crea ventas al resolverse) y la factura electrónica (recalcula los ítems con el mismo IVA).
 - Toda consulta que pueda traer más de 1.000 filas debe paginarse o sumarse en SQL (ver plataforma/base-de-datos-y-seguridad).
+- La regla «una venta anulada no cuenta en las cifras» vive en varios lugares que se cambian juntos: la tarjeta «Vendido hoy» (consulta liviana de `/ventas/page.tsx`), la función `total_vendido_periodo()` (tarjeta «Vendido en el período») y `resumen_ventas()` / `utilidad_neta_mes()` (Resumen).

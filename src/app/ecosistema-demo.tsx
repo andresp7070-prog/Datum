@@ -250,7 +250,7 @@ function contenidoVentas(cuadro: number, revelado: boolean) {
         </div>
         <div className="demo-content-head"><h4>Ventas</h4><span className="demo-btn-app" data-cursor="ventas-agregar">Agregar venta</span></div>
         <div className="demo-stat-cards">
-          <div className="demo-stat-card"><span className="etq">Ventas de hoy</span><span className="val">0</span></div>
+          <div className="demo-stat-card"><span className="etq">Vendido en el último mes</span><span className="val">$0</span></div>
           <div className="demo-stat-card"><span className="etq">Vendido hoy</span><span className="val">$0</span></div>
         </div>
         <div className="demo-empty">Todavía no hay ventas registradas.</div>
@@ -267,7 +267,7 @@ function contenidoVentas(cuadro: number, revelado: boolean) {
         </div>
         <div className="demo-content-head"><h4>Ventas</h4><span className="demo-btn-app">Agregar venta</span></div>
         <div className="demo-stat-cards">
-          <div className="demo-stat-card"><span className="etq">Ventas de hoy</span><span className="val"><Contador valor={1} /></span></div>
+          <div className="demo-stat-card"><span className="etq">Vendido en el último mes</span><span className="val"><Contador valor={TOTAL_VENTA} formato={formatoCOP} /></span></div>
           <div className="demo-stat-card"><span className="etq">Vendido hoy</span><span className="val"><Contador valor={TOTAL_VENTA} formato={formatoCOP} /></span></div>
         </div>
         <div className="demo-fila-venta demo-entra">

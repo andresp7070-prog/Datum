@@ -633,7 +633,7 @@ html, body { height: 100%; overflow: hidden; }
               </div>
 
               <div class="app-stat-cards">
-                <div class="app-stat-card"><div class="etq">Ventas de hoy</div><div class="val" id="stat-ventas-hoy">0</div></div>
+                <div class="app-stat-card"><div class="etq">Vendido en el último mes</div><div class="val" id="stat-vendido-mes">$0</div></div>
                 <div class="app-stat-card"><div class="etq">Vendido hoy</div><div class="val" id="stat-vendido-hoy">$0</div></div>
               </div>
 
@@ -1542,7 +1542,7 @@ window.reiniciarEcosistema = reiniciarEcosistema;
     vistaHistorial: document.getElementById("vista-historial"),
     vistaNueva: document.getElementById("vista-nueva-venta"),
     listaVentas: document.getElementById("lista-ventas"),
-    statVentasHoy: document.getElementById("stat-ventas-hoy"),
+    statVendidoMes: document.getElementById("stat-vendido-mes"),
     statVendidoHoy: document.getElementById("stat-vendido-hoy"),
     campoFecha: document.getElementById("campo-fecha"),
     campoHora: document.getElementById("campo-hora"),
@@ -1618,12 +1618,14 @@ window.reiniciarEcosistema = reiniciarEcosistema;
     var ventas = ESTADO.ventas.slice().reverse();
     if (ventas.length === 0) {
       el.listaVentas.innerHTML = '<div class="empty-app">Todavía no hay ventas registradas.</div>';
-      el.statVentasHoy.textContent = "0";
+      el.statVendidoMes.textContent = "$0";
       el.statVendidoHoy.textContent = "$0";
       return;
     }
-    el.statVentasHoy.textContent = String(ventas.length);
-    el.statVendidoHoy.textContent = formatoCOP(ventas.reduce(function (s, v) { return s + v.monto; }, 0));
+    // En la demo todas las ventas son de hoy: «Vendido en el último mes» y «Vendido hoy» dan lo mismo.
+    var vendido = formatoCOP(ventas.reduce(function (s, v) { return s + v.monto; }, 0));
+    el.statVendidoMes.textContent = vendido;
+    el.statVendidoHoy.textContent = vendido;
     el.listaVentas.innerHTML = ventas.map(function (v, i) {
       return (
         '<div class="fila-venta' + (i === 0 && frame === 4 ? " entra" : "") + '">' +

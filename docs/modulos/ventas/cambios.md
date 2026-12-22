@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-22 | `d10622c` | Ventas: la primera tarjeta cuenta las ventas del filtro; "Vendido hoy" sigue siendo de hoy |
 | 2026-12-22 | `3b8c126` | Velocidad con volumen (parte sin SQL): día de Colombia y formatos de fecha y dinero sin crear un formateador por llamada |
 | 2026-12-21 | `9596b40` | Velocidad de carga: las pantallas hacían 5 a 9 viajes seguidos a Supabase; ahora 2 a 4 |
 | 2026-12-18 | `4733985` | Factura con cupón según Oficina: un cupón de devolución se factura completo, con el cupón como medio de pago |
@@ -47,6 +48,5 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 | 2026-11-20 | `926e22b` | Agregar check de facturar electrónicamente en Agregar venta |
 | 2026-08-13 | `9fa4f85` | Paraleliza consultas independientes en 7 pantallas más |
 | 2026-08-05 | `bd9191a` | Reconciliar main con todo lo construido y no enviado, y traer lo que faltaba de producción (#82) |
-| 2026-08-05 | `f72677e` | Pantalla de carga entre módulos, deduplicar fuentes, y restringir costo en Ventas a apartados (#81) |
 
-_Se muestran los 40 más recientes de 69. Para ver todos: `git log -- src/app/(app)/ventas/`._
+_Se muestran los 40 más recientes de 70. Para ver todos: `git log -- src/app/(app)/ventas/`._

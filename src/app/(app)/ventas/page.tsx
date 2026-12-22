@@ -82,6 +82,9 @@ type Venta = {
 
 type VentaLigera = { fecha: string; monto: number; anulada: boolean };
 
+// Lo que devuelve la función de la base de datos para la primera tarjeta (vendido = null si falló).
+type TotalDelFiltro = { vendido: number | null; cantidad: number; error: string | null };
+
 export default async function VentasPage({
   searchParams,
 }: {
@@ -155,7 +158,7 @@ export default async function VentasPage({
   // consulta liviana (solo fecha, monto y si está anulada, de los últimos 30
   // días) — así no dependen del filtro: con un rango viejo, o con la página 3,
   // "Vendido hoy" seguiría siendo el de hoy. (La tarjeta de la izquierda, en
-  // cambio, sí sigue al filtro: ver `conteoFiltroPromesa` más abajo.)
+  // cambio, sí sigue al filtro: ver `totalFiltroPromesa` más abajo.)
   const inicioVentanaHoy = inicioDelDia(sumarDias(hoy, -30));
 
   // Las tarjetas arrancan YA y siguen en segundo plano mientras llega la lista: las marcas de
@@ -174,26 +177,36 @@ export default async function VentasPage({
   // Si la pantalla termina antes que las tarjetas (ej. error en la lista), que no quede suelto.
   ligerasPromesa.catch(() => undefined);
 
-  // Primera tarjeta: cuántas ventas hay en el filtro activo, sin contar las anuladas (igual que el
-  // resto de las cifras de arriba). Es una consulta aparte que solo cuenta —no trae filas, así que
-  // el tope de 1.000 de Supabase no la afecta— y arranca ya, junto con la lista. Nunca "rompe": si
-  // falla, devuelve el error y solo esta tarjeta avisa; la lista y "Vendido hoy" siguen cargando.
-  let consultaConteoFiltro = supabase
-    .from("ventas")
-    .select("id", { count: "exact", head: true })
-    .eq("empresa_id", empresaId)
-    .eq("anulada", false);
-  if (desdeInstante) consultaConteoFiltro = consultaConteoFiltro.gte("fecha", desdeInstante);
-  if (hastaExclusivo) consultaConteoFiltro = consultaConteoFiltro.lt("fecha", hastaExclusivo);
-  if (puntoSeleccionado) {
-    consultaConteoFiltro = consultaConteoFiltro.eq("punto_venta_id", puntoSeleccionado);
-  }
-  const conteoFiltroPromesa: Promise<{ count: number | null; error: string | null }> = Promise.resolve(
-    consultaConteoFiltro,
+  // Primera tarjeta: cuánto dinero vendieron las ventas del filtro activo, sin contar las anuladas
+  // (igual que el resto de las cifras de arriba), y cuántas fueron. Lo suma la base de datos
+  // (`total_vendido_periodo`): bajar las ventas del filtro a la aplicación para sumarlas chocaría con
+  // el tope de 1.000 filas de Supabase. Es una consulta aparte y arranca ya, junto con la lista.
+  // Nunca "rompe": si falla, devuelve el error y solo esta tarjeta avisa; la lista y "Vendido hoy"
+  // siguen cargando.
+  const totalFiltroPromesa: Promise<TotalDelFiltro> = Promise.resolve(
+    supabase.rpc("total_vendido_periodo", {
+      p_empresa_id: empresaId,
+      p_desde: desdeInstante,
+      p_hasta: hastaExclusivo,
+      p_punto_venta_id: puntoSeleccionado,
+    }),
   ).then(
-    ({ count, error }) => ({ count: error ? null : count, error: error ? error.message : null }),
-    (fallo: unknown) => ({
-      count: null,
+    ({ data, error }): TotalDelFiltro => {
+      const fila = Array.isArray(data)
+        ? (data[0] as { vendido: number | string; cantidad: number | string } | undefined)
+        : undefined;
+      if (error || !fila) {
+        return {
+          vendido: null,
+          cantidad: 0,
+          error: error ? error.message : "la base de datos no devolvió el total",
+        };
+      }
+      return { vendido: Number(fila.vendido), cantidad: Number(fila.cantidad), error: null };
+    },
+    (fallo: unknown): TotalDelFiltro => ({
+      vendido: null,
+      cantidad: 0,
       error: fallo instanceof Error ? fallo.message : "no se pudo consultar",
     }),
   );
@@ -288,7 +301,7 @@ export default async function VentasPage({
 
   // Las tarjetas (empezaron antes de la lista, normalmente ya terminaron).
   const ligeras = await ligerasPromesa;
-  const conteoFiltro = await conteoFiltroPromesa;
+  const totalFiltro = await totalFiltroPromesa;
 
   const paramsCsv = parametrosDelFiltro(filtro).toString();
   const enlaceCsv = paramsCsv ? `/ventas/exportar?${paramsCsv}` : "/ventas/exportar";
@@ -301,17 +314,18 @@ export default async function VentasPage({
   );
   const totalVendidoHoy = ventasHoy.reduce((suma, venta) => suma + Number(venta.monto), 0);
 
-  // Primera tarjeta: las ventas del filtro, sin las anuladas. El total del encabezado ("1–100 de N")
-  // sí las incluye —siguen viéndose en la lista, marcadas—, así que la diferencia se avisa en la
-  // tarjeta en vez de dejar dos números distintos sin explicación.
-  const ventasDelFiltro = conteoFiltro.count;
-  const anuladasDelFiltro = ventasDelFiltro === null ? 0 : Math.max(0, total - ventasDelFiltro);
-  const etiquetaVentasDelFiltro =
+  // Primera tarjeta: el dinero de las ventas del filtro, sin las anuladas. Estas siguen viéndose en
+  // la lista —el total del encabezado ("1–100 de N") sí las incluye—, así que la tarjeta avisa
+  // cuántas no entraron en la suma.
+  const vendidoDelFiltro = totalFiltro.vendido;
+  const anuladasDelFiltro =
+    vendidoDelFiltro === null ? 0 : Math.max(0, total - totalFiltro.cantidad);
+  const etiquetaVendidoDelFiltro =
     filtro.modo === "todo"
-      ? "Ventas en total"
+      ? "Vendido en total"
       : filtro.modo === "rango"
-        ? "Ventas del período"
-        : "Ventas del último mes";
+        ? "Vendido en el período"
+        : "Vendido en el último mes";
 
   const vendidoPorDia: Record<string, number> = {};
   for (const venta of ligeras.data) {
@@ -402,23 +416,21 @@ export default async function VentasPage({
       )}
       <div className="mb-6 grid grid-cols-2 gap-4 sm:w-96">
         <div className="rounded-xl border border-gray-200 p-4">
-          <p className="text-xs text-gray-400">{etiquetaVentasDelFiltro}</p>
-          {ventasDelFiltro !== null ? (
+          <p className="text-xs text-gray-400">{etiquetaVendidoDelFiltro}</p>
+          {vendidoDelFiltro !== null ? (
             <>
-              <p className="text-lg font-semibold text-gray-900">
-                {ventasDelFiltro.toLocaleString("es-CO")}
-              </p>
+              <p className="text-lg font-semibold text-gray-900">{formatoPesos(vendidoDelFiltro)}</p>
               {anuladasDelFiltro > 0 && (
                 <p className="mt-1 text-xs text-gray-400">
                   {anuladasDelFiltro === 1
-                    ? "1 anulada no se cuenta"
-                    : `${anuladasDelFiltro.toLocaleString("es-CO")} anuladas no se cuentan`}
+                    ? "No incluye 1 venta anulada"
+                    : `No incluye ${anuladasDelFiltro.toLocaleString("es-CO")} ventas anuladas`}
                 </p>
               )}
             </>
           ) : (
             <p className="mt-1 text-xs font-medium text-red-700">
-              No se pudo calcular{conteoFiltro.error ? `: ${conteoFiltro.error}` : ""}
+              No se pudo calcular{totalFiltro.error ? `: ${totalFiltro.error}` : ""}
             </p>
           )}
         </div>

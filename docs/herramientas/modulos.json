@@ -110,7 +110,8 @@
       "cuidado": [
         "`registrar_venta()` es UNA operación: nunca reemplazarla por varias llamadas desde la pantalla (si algo falla, no debe quedar información a medias).",
         "Si cambia la forma de `ventas` o `ventas_items`, revisar las 13 vistas, el importador histórico, apartados (crea ventas al resolverse) y la factura electrónica (recalcula los ítems con el mismo IVA).",
-        "Toda consulta que pueda traer más de 1.000 filas debe paginarse o sumarse en SQL (ver plataforma/base-de-datos-y-seguridad)."
+        "Toda consulta que pueda traer más de 1.000 filas debe paginarse o sumarse en SQL (ver plataforma/base-de-datos-y-seguridad).",
+    "La regla «una venta anulada no cuenta en las cifras» vive en varios lugares que se cambian juntos: la tarjeta «Vendido hoy» (consulta liviana de `/ventas/page.tsx`), la función `total_vendido_periodo()` (tarjeta «Vendido en el período») y `resumen_ventas()` / `utilidad_neta_mes()` (Resumen)."
       ],
       "grupo": "Vender",
       "corto": "Ventas",
@@ -981,7 +982,8 @@
     "mi_punto_venta_id": "plataforma",
     "tamano_base_datos": "plataforma",
     "resumen_ventas": "resumen",
-    "utilidad_neta_mes": "resumen"
+    "utilidad_neta_mes": "resumen",
+    "total_vendido_periodo": "ventas"
   },
   "codigo_por_modulo_nota": "Las rutas se asignan por el prefijo más largo que coincida (ver 'rutas_prefijos' de cada módulo, menos 'rutas_excluir').",
   "variables_de_entorno": {

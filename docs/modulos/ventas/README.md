@@ -30,6 +30,7 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 - `registrar_venta()` es UNA operación: nunca reemplazarla por varias llamadas desde la pantalla (si algo falla, no debe quedar información a medias).
 - Si cambia la forma de `ventas` o `ventas_items`, revisar las 13 vistas, el importador histórico, apartados (crea ventas al resolverse) y la factura electrónica (recalcula los ítems con el mismo IVA).
 - Toda consulta que pueda traer más de 1.000 filas debe paginarse o sumarse en SQL (ver plataforma/base-de-datos-y-seguridad).
+- La regla «una venta anulada no cuenta en las cifras» vive en varios lugares que se cambian juntos: la tarjeta «Vendido hoy» (consulta liviana de `/ventas/page.tsx`), la función `total_vendido_periodo()` (tarjeta «Vendido en el período») y `resumen_ventas()` / `utilidad_neta_mes()` (Resumen).
 
 ## Pantallas, rutas y código
 

@@ -1880,6 +1880,38 @@ revoke execute on function resumen_ventas(uuid, uuid, date), utilidad_neta_mes(u
 grant execute on function resumen_ventas(uuid, uuid, date), utilidad_neta_mes(uuid, uuid, date) to authenticated;
 
 -- ------------------------------------------------------------
+-- Total vendido en un período (2026-12-22) — la tarjeta de la izquierda de /ventas
+-- ("Vendido en el último mes / en el período / en total"). Suma en la base de datos en vez de
+-- bajar las ventas del filtro a la aplicación (Supabase corta en 1.000 filas sin avisar).
+-- Devuelve el dinero (`vendido`) y cuántas ventas fueron (`cantidad`), sin contar las anuladas
+-- (igual que el resto de las cifras). p_desde se incluye y p_hasta NO (es el primer instante que
+-- ya no entra); la pantalla los manda ya como instantes de Colombia. null = sin límite de ese
+-- lado. p_punto_venta_id = null suma todos los puntos. Corre con los permisos de quien la llama:
+-- las reglas de seguridad por empresa aplican. Script para correr a mano en las dos bases:
+-- migraciones/2026-12-22-total-vendido-periodo.sql
+-- ------------------------------------------------------------
+drop function if exists total_vendido_periodo(uuid, timestamptz, timestamptz, uuid);
+create or replace function total_vendido_periodo(
+  p_empresa_id uuid,
+  p_desde timestamptz default null,
+  p_hasta timestamptz default null,
+  p_punto_venta_id uuid default null
+)
+returns table (vendido numeric, cantidad bigint)
+language sql stable
+as $$
+  select coalesce(sum(v.monto), 0), count(*)
+  from ventas v
+  where v.empresa_id = p_empresa_id
+    and not v.anulada
+    and v.fecha >= coalesce(p_desde, '-infinity'::timestamptz)
+    and v.fecha < coalesce(p_hasta, 'infinity'::timestamptz)
+    and (p_punto_venta_id is null or v.punto_venta_id = p_punto_venta_id);
+$$;
+revoke execute on function total_vendido_periodo(uuid, timestamptz, timestamptz, uuid) from public, anon;
+grant execute on function total_vendido_periodo(uuid, timestamptz, timestamptz, uuid) to authenticated;
+
+-- ------------------------------------------------------------
 -- Pasivos y deudas por pagar
 -- Crear la deuda no genera ningún gasto por sí sola — ese dinero
 -- todavía no ha salido. El gasto real (criterio de caja) se registra

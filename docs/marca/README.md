@@ -35,7 +35,7 @@ El brand book dice que el dorado de la marca es **`#9c6900`**, único para merca
 **La regla que quedó:**
 
 - **Sobre fondo claro: `#9c6900`.** Correos, aplicación, landing en tema claro. Si el dorado es el relleno de algo con texto encima (una insignia, un botón), el texto va en blanco (blanco sobre `#9c6900` = 4,7).
-- **Sobre fondo oscuro (las franjas azul marino de la landing y todo su modo oscuro): el tono claro `#e3a748`.** Con `#9c6900` ahí no se lee (3,6 – 4,0) y los puntos y pulsos dorados del hero casi desaparecen. Es el mismo dorado en dos tonos —uno para cada fondo—, no dos colores de marca.
+- **Sobre fondo oscuro (las franjas azul marino de la landing y todo su modo oscuro): el tono claro `#e3a748`.** Con `#9c6900` ahí no se lee (3,6 – 4,0) y los puntos y pulsos dorados del hero se apagan y se ven marrones. Es el mismo dorado en dos tonos —uno para cada fondo—, no dos colores de marca.
 - **Un solo caso en el que el relleno dorado va con texto claro sobre fondo oscuro** (el botón «Escríbenos directamente» de la tarjeta de agendamiento): ahí se usa `#9c6900` con texto blanco, porque con el dorado claro el texto crema daba 2:1.
 
 **Qué se cambió el 2026-12-22:**

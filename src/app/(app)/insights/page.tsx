@@ -26,6 +26,7 @@ import { FiltroFecha } from "./filtro-fecha";
 import { VariacionBadge } from "./variacion";
 import { SeccionCrmVentas } from "./seccion-crm-ventas";
 import { SeccionNomina } from "./seccion-nomina";
+import { formatoPesosCompacto } from "@/lib/formato";
 
 type FilaVentaDia = {
   dia: string;
@@ -83,12 +84,7 @@ type FilaUnificada = {
 const NOMBRE_DIA = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
 function formatoMonedaCorta(valor: number) {
-  return valor.toLocaleString("es-CO", {
-    style: "currency",
-    currency: "COP",
-    notation: "compact",
-    maximumFractionDigits: 1,
-  });
+  return formatoPesosCompacto(valor);
 }
 
 function etiquetaMesCorta(mes: string) {

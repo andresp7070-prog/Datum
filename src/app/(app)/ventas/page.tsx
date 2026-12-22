@@ -30,6 +30,7 @@ import {
   limitesDelFiltro,
   parametrosDelFiltro,
 } from "./consulta-ventas";
+import { formatoPesos } from "@/lib/formato";
 
 type ItemLinea = {
   item_id: string | null;
@@ -368,7 +369,7 @@ export default async function VentasPage({
           <div className="rounded-xl border border-gray-200 p-4">
             <p className="text-xs text-gray-400">Vendido hoy</p>
             <p className="text-lg font-semibold text-gray-900">
-              {totalVendidoHoy.toLocaleString("es-CO", { style: "currency", currency: "COP" })}
+              {formatoPesos(totalVendidoHoy)}
             </p>
             {diferenciaPromedio !== null ? (
               <p
@@ -482,10 +483,7 @@ export default async function VentasPage({
                 </div>
                 <div className="text-right">
                   <span className="whitespace-nowrap font-medium text-gray-900">
-                    {Number(venta.monto).toLocaleString("es-CO", {
-                      style: "currency",
-                      currency: "COP",
-                    })}
+                    {formatoPesos(Number(venta.monto))}
                   </span>
                   {venta.metodo_pago && (
                     <p className="text-xs text-gray-400">
@@ -495,7 +493,7 @@ export default async function VentasPage({
                   {(cuponPorVenta.get(venta.id) ?? 0) > 0 && (
                     <p className="text-xs text-green-700">
                       {Number(venta.monto) > 0
-                        ? `Cupón −${(cuponPorVenta.get(venta.id) ?? 0).toLocaleString("es-CO", { style: "currency", currency: "COP" })}`
+                        ? `Cupón −${formatoPesos(cuponPorVenta.get(venta.id) ?? 0)}`
                         : "Pagada con cupón"}
                     </p>
                   )}

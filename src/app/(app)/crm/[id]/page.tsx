@@ -11,6 +11,7 @@ import { EliminarContacto } from "./eliminar-contacto";
 import { DetallesLead } from "./detalles-lead";
 import { CuponesCliente, type CuponDeCliente } from "./cupones-cliente";
 import { agruparUsosPorCupon, type UsoDeCupon } from "@/lib/cupones";
+import { formatoPesos } from "@/lib/formato";
 
 export default async function FichaClientePage({
   params,
@@ -252,19 +253,13 @@ export default async function FichaClientePage({
             <div>
               <p className="text-gray-400">Inversión total</p>
               <p className="font-medium text-gray-900">
-                {Number(perfilCompra.inversion_total).toLocaleString("es-CO", {
-                  style: "currency",
-                  currency: "COP",
-                })}
+                {formatoPesos(Number(perfilCompra.inversion_total))}
               </p>
             </div>
             <div>
               <p className="text-gray-400">Ticket medio</p>
               <p className="font-medium text-gray-900">
-                {Number(perfilCompra.ticket_medio).toLocaleString("es-CO", {
-                  style: "currency",
-                  currency: "COP",
-                })}
+                {formatoPesos(Number(perfilCompra.ticket_medio))}
               </p>
             </div>
             <div>
@@ -334,7 +329,7 @@ export default async function FichaClientePage({
                       : "Sin fecha de vencimiento"}
                   </span>
                   <span className="font-medium text-gray-900">
-                    {disponible.toLocaleString("es-CO", { style: "currency", currency: "COP" })}
+                    {formatoPesos(disponible)}
                   </span>
                 </li>
               );
@@ -358,17 +353,11 @@ export default async function FichaClientePage({
                     {venta.items_distintos} ítem(s), {venta.unidades_totales} unidad(es)
                   </span>
                   <span className={`font-medium text-gray-900${cuponDeLaCompra > 0 ? " text-right" : ""}`}>
-                    {Number(venta.monto).toLocaleString("es-CO", {
-                      style: "currency",
-                      currency: "COP",
-                    })}
+                    {formatoPesos(Number(venta.monto))}
                     {cuponDeLaCompra > 0 && (
                       <span className="block text-xs font-normal text-green-700">
                         Cupón −
-                        {cuponDeLaCompra.toLocaleString("es-CO", {
-                          style: "currency",
-                          currency: "COP",
-                        })}
+                        {formatoPesos(cuponDeLaCompra)}
                       </span>
                     )}
                   </span>

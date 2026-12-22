@@ -10,14 +10,10 @@ import {
   sumarDias,
 } from "@/lib/fecha";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { formatoPesosCompacto } from "@/lib/formato";
 
 function formatoMonedaCorta(valor: number) {
-  return valor.toLocaleString("es-CO", {
-    style: "currency",
-    currency: "COP",
-    notation: "compact",
-    maximumFractionDigits: 1,
-  });
+  return formatoPesosCompacto(valor);
 }
 
 async function calcularResumenCrm(supabase: SupabaseClient, empresaId: string, desde: string, hasta: string) {

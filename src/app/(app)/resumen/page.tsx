@@ -8,11 +8,12 @@ import { firmarFotoUrl } from "@/lib/fotos";
 import { calcularDiasRestantes } from "@/lib/inventario";
 import { ahoraFecha, diaDeColombia } from "@/lib/fecha";
 import { LogoEmpresa } from "./logo-empresa";
+import { formatoPesos } from "@/lib/formato";
 
 const UMBRAL_DIAS_POR_AGOTARSE = 7;
 
 function formatoMoneda(valor: number) {
-  return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
+  return formatoPesos(valor);
 }
 
 export default async function ResumenPage() {

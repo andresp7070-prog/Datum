@@ -1,10 +1,7 @@
+import { formatoPesosCompacto } from "@/lib/formato";
+
 function formatoMonedaCorta(valor: number) {
-  return valor.toLocaleString("es-CO", {
-    style: "currency",
-    currency: "COP",
-    notation: "compact",
-    maximumFractionDigits: 1,
-  });
+  return formatoPesosCompacto(valor);
 }
 
 // formato "moneda" (por defecto) muestra la diferencia en pesos; "numero" la

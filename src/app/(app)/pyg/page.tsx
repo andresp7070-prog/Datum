@@ -13,6 +13,7 @@ import {
 import { PygTabs } from "./pyg-tabs";
 import { SelectorRangoPyg } from "./selector-rango";
 import { PagoRapidoDeuda } from "./pago-rapido-deuda";
+import { formatoPesos } from "@/lib/formato";
 
 type FilaResultados = {
   ingresos_por_ventas: number;
@@ -44,7 +45,7 @@ type MovimientoGasto = {
 };
 
 function formatoMoneda(valor: number | null | undefined) {
-  return (valor ?? 0).toLocaleString("es-CO", { style: "currency", currency: "COP" });
+  return formatoPesos(valor ?? 0);
 }
 
 function formatoFechaCorta(fechaIso: string) {

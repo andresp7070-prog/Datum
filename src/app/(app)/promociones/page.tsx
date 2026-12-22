@@ -11,6 +11,7 @@ import {
   montoPerdidoDelCupon,
   type UsoDeCupon,
 } from "@/lib/cupones";
+import { formatoPesos } from "@/lib/formato";
 
 type Promocion = {
   id: string;
@@ -35,7 +36,7 @@ type Cupon = {
 };
 
 function formatoMoneda(valor: number) {
-  return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
+  return formatoPesos(valor);
 }
 
 const etiquetaTipo: Record<string, string> = {

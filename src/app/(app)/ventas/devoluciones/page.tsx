@@ -7,6 +7,7 @@ import { factorDeFactura, totalDeProductos, type CuponEnFactura } from "@/lib/cu
 import { esDevolucionTotal, topeDeDinero } from "@/lib/devoluciones";
 import { VentasTabs } from "../ventas-tabs";
 import { ResolverDevolucionForm } from "./resolver-devolucion-form";
+import { formatoPesos } from "@/lib/formato";
 
 type ItemDevolucion = {
   id: string;
@@ -202,7 +203,7 @@ export default async function DevolucionesPage() {
   );
 
   function formatoMoneda(valor: number) {
-    return valor.toLocaleString("es-CO", { style: "currency", currency: "COP" });
+    return formatoPesos(valor);
   }
 
   return (

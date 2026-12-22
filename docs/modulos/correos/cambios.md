@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-22 | `5b25d58` | Dorado de la marca (#9c6900) en correos y landing, sin perder legibilidad |
 | 2026-12-16 | `787e514` | Arreglar todas las fechas y horas para que usen la hora de Colombia |
 | 2026-11-20 | `9029010` | revert: volver a que Factus mande el correo de la factura |
 | 2026-11-20 | `81be803` | feat: Datum envía la factura electrónica por correo, no Factus |

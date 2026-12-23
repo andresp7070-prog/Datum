@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `7834dec` | Inventario: la lista de Productos ya no muestra la categoría ni la marca debajo del nombre |
 | 2026-12-23 | `60e7612` | Inventario: las etiquetas muestran Producto, Servicio, Insumo y Receta, todas las que apliquen |
 | 2026-12-22 | `4856a15` | Inventario: las etiquetas «Insumo» y «Receta» se muestran juntas, en la lista de Productos y en la ficha |
 | 2026-12-22 | `7b5a78e` | Inventario: botón «← Volver a productos» en la ficha y conversión de insumo a producto |
@@ -47,6 +48,5 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 | 2026-07-07 | `8411e5e` | Calcula cuánto se puede producir según el stock real de insumos (#28) |
 | 2026-07-07 | `f0e0320` | Agrega contenido por unidad y % de margen al crear un compuesto (#27) |
 | 2026-07-07 | `c8316bd` | Reordena Agregar producto: receta primero al crear un compuesto (#26) |
-| 2026-07-07 | `37f956c` | Calcula cantidad y costo solos al crear un producto compuesto (#25) |
 
-_Se muestran los 40 más recientes de 54. Para ver todos: `git log -- src/app/(app)/inventario/ src/lib/inventario.ts src/lib/unidades.ts src/lib/fotos.ts src/lib/imagenes.ts src/lib/proveedores.ts src/lib/ejemplos-negocio.ts`._
+_Se muestran los 40 más recientes de 55. Para ver todos: `git log -- src/app/(app)/inventario/ src/lib/inventario.ts src/lib/unidades.ts src/lib/fotos.ts src/lib/imagenes.ts src/lib/proveedores.ts src/lib/ejemplos-negocio.ts`._

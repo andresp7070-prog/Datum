@@ -64,7 +64,7 @@ export default async function FichaProductoPage({
     supabase
       .from("inventario_items")
       .select(
-        "id, nombre, sku, categoria, tipo, unidad, cantidad, costo, precio_venta, es_insumo, foto_path, marca:atributos->>marca, contenido_por_unidad:atributos->>contenido_por_unidad, proveedor:proveedores ( nombre, frecuencia_pago, dia_semana_pago, dias_personalizado )",
+        "id, nombre, sku, tipo, unidad, cantidad, costo, precio_venta, es_insumo, foto_path, contenido_por_unidad:atributos->>contenido_por_unidad, proveedor:proveedores ( nombre, frecuencia_pago, dia_semana_pago, dias_personalizado )",
       )
       .eq("id", id)
       .single(),
@@ -169,9 +169,6 @@ export default async function FichaProductoPage({
                 />
               </h1>
               <p className="mt-0.5 font-mono text-xs text-gray-400">SKU: {item.sku ?? "—"}</p>
-              <p className="text-sm text-gray-500">
-                {[item.categoria, item.marca].filter(Boolean).join(" · ") || "Sin categoría"}
-              </p>
               {item.contenido_por_unidad && (
                 <p className="mt-1 text-xs text-gray-400">
                   Cada unidad: {item.contenido_por_unidad} {etiquetaUnidad(item.unidad)}

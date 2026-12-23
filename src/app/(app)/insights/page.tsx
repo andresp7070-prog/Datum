@@ -450,7 +450,10 @@ async function ContenidoInsights({
           Activa Ventas, CRM, Inventario o Nómina para ver sus gráficas acá.
         </p>
       ) : (
-        <div className="grid gap-4 md:grid-cols-4">
+        /* grid-cols-1 (= una columna de ancho 0 a 1fr): sin esto, en pantallas chicas la columna no tenía ancho máximo y
+           crecía hasta el ancho de la gráfica más grande (1.086 px en un celular de 390): todo el Panel se salía por la
+           derecha. Con esto cada tarjeta ocupa el ancho de la pantalla y su gráfica se desplaza dentro de ella. */
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           {errorVentas && necesitaVentas && (
             <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 md:col-span-4">
               No se pudieron calcular las cifras de ventas: {errorVentas}. Prueba de nuevo o limpia los
@@ -460,7 +463,7 @@ async function ContenidoInsights({
 
           {tieneVentas && !errorVentas && (
             <>
-              <div className="grid gap-4 sm:grid-cols-3 md:col-span-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 md:col-span-4">
                 <div className="flex flex-col items-center justify-center rounded-xl border-2 border-gray-200 bg-gray-50 p-4 text-center">
                   {/* «Total ventas» cambia con todos los filtros (período, día, producto, categoría, hora y
                       punto de venta). La utilidad neta ya no se muestra en el Panel (Andrés, 2026-12-23):

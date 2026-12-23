@@ -11,6 +11,7 @@
 | [`ambientes-y-flujo-de-trabajo.md`](ambientes-y-flujo-de-trabajo.md) | Pruebas vs. producción, cómo se publica un cambio y qué hace (y qué NO hace) fusionar a `main`. |
 | [`fechas-y-horas.md`](fechas-y-horas.md) | Todo el producto trabaja en hora de Colombia: las reglas para no equivocarse con un día. *(Texto movido.)* |
 | [`velocidad-y-rendimiento.md`](velocidad-y-rendimiento.md) | Qué se midió, qué se arregló y las reglas para que las pantallas no vuelvan a ser lentas. *(Texto movido.)* |
+| [`pantallas-y-celular.md`](pantallas-y-celular.md) | El menú ☰ del celular y las reglas para que ninguna pantalla se salga por los lados en pantallas chicas (2026-12-23). |
 | [`credenciales-y-servicios.md`](credenciales-y-servicios.md) | Todos los servicios externos, variables de entorno (solo nombres), llaves en la base de datos, usos de la llave de servicio y tareas programadas. *(Generado.)* |
 | [`cambios.md`](cambios.md) | Historial de cambios al código compartido, de `git log`. *(Generado.)* |
 | [`pendientes.md`](pendientes.md) | Cabos sueltos de la plataforma. |

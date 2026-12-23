@@ -15,6 +15,7 @@ Hasta el 2026-12-22 este archivo tenía casi todo el proyecto (~400 KB). Se divi
 | Usar un servicio externo o una llave (solo nombres, nunca valores) | [`docs/plataforma/credenciales-y-servicios.md`](docs/plataforma/credenciales-y-servicios.md) y el `integraciones-y-credenciales.md` del módulo |
 | Mostrar o guardar fechas y horas | [`docs/plataforma/fechas-y-horas.md`](docs/plataforma/fechas-y-horas.md) |
 | Que una pantalla cargue más rápido | [`docs/plataforma/velocidad-y-rendimiento.md`](docs/plataforma/velocidad-y-rendimiento.md) |
+| Que una pantalla se vea bien en el celular (el menú ☰, qué no estirar) | [`docs/plataforma/pantallas-y-celular.md`](docs/plataforma/pantallas-y-celular.md) |
 | Publicar un cambio | La sección «Ambiente de pruebas» de este archivo y [`docs/plataforma/ambientes-y-flujo-de-trabajo.md`](docs/plataforma/ambientes-y-flujo-de-trabajo.md) |
 | Planes, precios, contrato, términos | [`docs/empresa/planes-y-precios.md`](docs/empresa/planes-y-precios.md) y [`docs/empresa/legal-y-contratos.md`](docs/empresa/legal-y-contratos.md) (esta última, lista para copiar y pegar a un asesor legal) |
 | Qué módulos existen y su estado | [`docs/empresa/modulos-y-estado.md`](docs/empresa/modulos-y-estado.md) |

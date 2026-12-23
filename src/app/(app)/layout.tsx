@@ -4,6 +4,7 @@ import { getPerfilActual, esRolDePlataforma } from "@/lib/empresa";
 import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { createClient } from "@/lib/supabase/server";
 import { Sidebar } from "./sidebar";
+import { MenuMovil } from "./menu-movil";
 import { PopupActualizacion } from "./popup-actualizacion";
 import { NavegacionProvider } from "./navegacion";
 import { NavegandoOverlay } from "./navegando-overlay";
@@ -111,26 +112,38 @@ export default async function AppLayout({
     }
   }
 
+  // El mismo menú se dibuja de dos formas: la barra de escritorio (768 px o más) y el cajón del celular (menu-movil.tsx).
+  const propiedadesMenu = {
+    modulosActivos: perfil.empresas?.modulos_activos ?? [],
+    rolEmpresa: perfil.rol_empresa,
+    esAdmin: esDePlataforma,
+    puntosVenta,
+    puntoSeleccionado,
+    mostrarSelectorPunto,
+    puntoFijoNombre:
+      !mostrarSelectorPunto && perfil.punto_venta_id
+        ? (puntosVenta.find((p) => p.id === perfil.punto_venta_id)?.nombre ?? null)
+        : null,
+  };
+
   return (
     <NavegacionProvider>
       <div className="flex min-h-screen">
         {actualizacionPendiente && <PopupActualizacion actualizacion={actualizacionPendiente} />}
-        <Sidebar
-          modulosActivos={perfil.empresas?.modulos_activos ?? []}
-          rolEmpresa={perfil.rol_empresa}
-          esAdmin={esDePlataforma}
-          puntosVenta={puntosVenta}
-          puntoSeleccionado={puntoSeleccionado}
-          mostrarSelectorPunto={mostrarSelectorPunto}
-          puntoFijoNombre={
-            !mostrarSelectorPunto && perfil.punto_venta_id
-              ? (puntosVenta.find((p) => p.id === perfil.punto_venta_id)?.nombre ?? null)
-              : null
-          }
-        />
-        <div className="flex flex-1 flex-col">
-          <header className="flex items-center justify-between bg-accent px-6 py-4">
-            <span className="text-sm text-[#c7c8dd]">{perfil.nombre}</span>
+        {/* Barra lateral: de 768 px en adelante queda exactamente como siempre. En el celular se esconde (con
+            224 px fijos ocupaba más de la mitad de la pantalla y todas las pantallas se salían por la derecha) y
+            el menú se abre con el botón ☰ del encabezado. */}
+        <div className="hidden md:flex">
+          <Sidebar {...propiedadesMenu} />
+        </div>
+        {/* min-w-0: sin esto, una gráfica o una tabla más ancha que la pantalla estira toda la columna (y con ella el
+            encabezado) en vez de desplazarse dentro de su tarjeta. */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex items-center justify-between gap-3 bg-accent px-4 py-3 md:px-6 md:py-4">
+            <div className="flex min-w-0 items-center gap-2">
+              <MenuMovil {...propiedadesMenu} />
+              <span className="truncate text-sm text-[#c7c8dd]">{perfil.nombre}</span>
+            </div>
             <Link
               href="/cuenta"
               className="rounded-lg border border-[#3f4166] px-3 py-1.5 text-sm text-[#e3e3ef] hover:bg-accent-hover"
@@ -138,7 +151,7 @@ export default async function AppLayout({
               Mi cuenta
             </Link>
           </header>
-          <main className="relative flex-1 p-6">
+          <main className="relative flex-1 p-4 md:p-6">
             {children}
             <NavegandoOverlay />
           </main>

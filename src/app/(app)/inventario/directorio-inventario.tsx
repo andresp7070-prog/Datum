@@ -212,7 +212,7 @@ export function DirectorioInventario({
             <li key={item.id}>
               <Link
                 href={`/inventario/${item.id}`}
-                className="flex items-center justify-between px-4 py-3 hover:bg-gray-50"
+                className="flex items-center justify-between px-4 py-3 hover:bg-gray-50 max-md:flex-wrap max-md:gap-y-2"
               >
                 <div className="flex items-center gap-3">
                   {item.fotoUrl ? (
@@ -238,7 +238,7 @@ export function DirectorioInventario({
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-6 text-right text-sm">
+                <div className="flex items-center gap-6 text-right text-sm max-md:flex-wrap max-md:gap-x-5 max-md:gap-y-1 max-md:text-left">
                   <div>
                     <p className="text-xs text-gray-400">Cantidad</p>
                     <p

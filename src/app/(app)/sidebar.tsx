@@ -83,6 +83,16 @@ function estaHabilitado(
   return modulo.slug === null || modulosActivos.includes(modulo.slug);
 }
 
+export type PropiedadesSidebar = {
+  modulosActivos: string[];
+  rolEmpresa: "administrador" | "vendedor";
+  esAdmin?: boolean;
+  puntosVenta?: PuntoVenta[];
+  puntoSeleccionado?: string | null;
+  mostrarSelectorPunto?: boolean;
+  puntoFijoNombre?: string | null;
+};
+
 export function Sidebar({
   modulosActivos,
   rolEmpresa,
@@ -91,18 +101,28 @@ export function Sidebar({
   puntoSeleccionado = null,
   mostrarSelectorPunto = false,
   puntoFijoNombre = null,
-}: {
-  modulosActivos: string[];
-  rolEmpresa: "administrador" | "vendedor";
-  esAdmin?: boolean;
-  puntosVenta?: PuntoVenta[];
-  puntoSeleccionado?: string | null;
-  mostrarSelectorPunto?: boolean;
-  puntoFijoNombre?: string | null;
+  movil = false,
+  alNavegar,
+}: PropiedadesSidebar & {
+  // true = la versión del celular: el mismo menú dentro del cajón que se abre con el botón ☰ (ver
+  // menu-movil.tsx), con su propio ancho y alto en vez del ancho fijo de la barra de escritorio.
+  movil?: boolean;
+  // Se llama al elegir una opción, para que el cajón del celular se cierre.
+  alNavegar?: () => void;
 }) {
   const pathname = usePathname();
   const { navegar } = useNavegacion();
   const esVendedor = rolEmpresa === "vendedor";
+
+  // En escritorio la barra mide siempre 224 px (w-56) y se queda pegada a la izquierda (idéntica a como era). En el celular,
+  // el cajón mide un poco más, nunca más del 85 % de la pantalla, y se desplaza si el menú no cabe a lo alto.
+  const claseNav = movil
+    ? "flex h-full w-72 max-w-[85vw] flex-col justify-between overflow-y-auto bg-accent p-4"
+    : "flex w-56 shrink-0 flex-col justify-between bg-accent p-4";
+  const alHacerClic = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    manejarClic(e, href, navegar);
+    alNavegar?.();
+  };
 
   const habilitados = modulos.filter((m) => estaHabilitado(m, modulosActivos, esVendedor));
   // Para un vendedor, lo que no ve no es porque falte en el plan — es su rol.
@@ -113,7 +133,7 @@ export function Sidebar({
 
   if (esAdmin) {
     return (
-      <nav className="flex w-56 shrink-0 flex-col justify-between bg-accent p-4">
+      <nav className={claseNav}>
         <div>
           <div className="mb-6 flex items-center gap-3 px-3 text-white">
             <LogoCompass className="h-9 w-9" />
@@ -133,7 +153,7 @@ export function Sidebar({
                 <li key={enlace.href}>
                   <Link
                     href={enlace.href}
-                    onClick={(e) => manejarClic(e, enlace.href, navegar)}
+                    onClick={(e) => alHacerClic(e, enlace.href)}
                     className={`block rounded-lg px-3 py-2 text-sm font-medium ${
                       activo
                         ? "bg-amber-600 text-white"
@@ -156,7 +176,7 @@ export function Sidebar({
   }
 
   return (
-    <nav className="flex w-56 shrink-0 flex-col justify-between bg-accent p-4">
+    <nav className={claseNav}>
       <div>
         <div className="mb-6 flex items-center gap-3 px-3 text-white">
           <LogoCompass className="h-9 w-9" />
@@ -165,7 +185,7 @@ export function Sidebar({
 
         {mostrarSelectorPunto && (
           <div className="mb-3">
-            <PuntoSelector puntos={puntosVenta} seleccionado={puntoSeleccionado} />
+            <PuntoSelector puntos={puntosVenta} seleccionado={puntoSeleccionado} alElegir={alNavegar} />
           </div>
         )}
         {!mostrarSelectorPunto && puntoFijoNombre && (
@@ -182,7 +202,7 @@ export function Sidebar({
               <li key={modulo.href}>
                 <Link
                   href={modulo.href}
-                  onClick={(e) => manejarClic(e, modulo.href, navegar)}
+                  onClick={(e) => alHacerClic(e, modulo.href)}
                   className={`block rounded-lg px-3 py-2 text-sm font-medium ${
                     activo
                       ? "bg-amber-600 text-white"
@@ -204,7 +224,7 @@ export function Sidebar({
             <li>
               <Link
                 href="/facturacion-electronica"
-                onClick={(e) => manejarClic(e, "/facturacion-electronica", navegar)}
+                onClick={(e) => alHacerClic(e, "/facturacion-electronica")}
                 className={`block rounded-lg px-3 py-2 text-sm font-medium ${
                   pathname === "/facturacion-electronica"
                     ? "bg-amber-600 text-white"

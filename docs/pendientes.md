@@ -23,13 +23,13 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 | [Inventario](modulos/inventario/pendientes.md) | 3 | 0 |
 | [Landing pública y agendamiento](modulos/landing-y-agendamiento/pendientes.md) | 1 | 1 |
 | [Nómina](modulos/nomina/pendientes.md) | 0 | 1 |
-| [Panel de control (Insights)](modulos/panel-de-control/pendientes.md) | 6 | 5 |
+| [Panel de control (Insights)](modulos/panel-de-control/pendientes.md) | 5 | 6 |
 | [Promociones y descuentos](modulos/promociones/pendientes.md) | 1 | 0 |
 | [Puntos de venta y kiosko](modulos/puntos-de-venta/pendientes.md) | 1 | 0 |
 | [Estado de pérdidas y ganancias (P y G)](modulos/pyg/pendientes.md) | 0 | 0 |
 | [Resumen](modulos/resumen/pendientes.md) | 0 | 0 |
 | [Ventas](modulos/ventas/pendientes.md) | 0 | 0 |
-| [Plataforma](plataforma/pendientes.md) | 4 | 8 |
+| [Plataforma](plataforma/pendientes.md) | 5 | 8 |
 
 ### Empresa  ([abrir](empresa/pendientes.md))
 
@@ -96,7 +96,6 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 - «Total ventas» del Panel sale de dos bases distintas según haya filtros o no (anotado 2026-12-23, ya era así y no se tocó)
 - Si un negocio llega a tener unas 10 veces más ventas que el banco de pruebas, panelventas() podría acercarse al límite de 8 s por consulta de Supab…
 - Tarjeta «Promociones: con y sin promoción»: confirmar con datos reales (anotado 2026-12-23)
-- El Panel se desborda hacia los lados en el celular (visto 2026-12-23, ya era así antes de la tarjeta de promociones)
 - Ideas para la tarjeta de promociones (no pedidas; anotadas 2026-12-23)
 
 ### Promociones y descuentos  ([abrir](modulos/promociones/pendientes.md))
@@ -113,4 +112,5 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 - Revisar las pantallas que podrían estar cortando cifras a 1.000 filas (descubierto 2026-12-16, sin arreglar todavía)
 - src/lib/imagenes.ts no lo importa ningún archivo (anotado 2026-12-22)
 - Al fusionar a main la rama con el SQL de velocidad (anotado 2026-12-22)
+- Celular: faltan pantallas por revisar y probar en un celular de verdad (anotado 2026-12-23)
 <!-- generado:fin indice -->

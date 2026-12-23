@@ -7,9 +7,12 @@ import type { PuntoVenta } from "@/lib/puntos";
 export function PuntoSelector({
   puntos,
   seleccionado,
+  alElegir,
 }: {
   puntos: PuntoVenta[];
   seleccionado: string | null;
+  // Se llama al elegir un punto (en el celular cierra el cajón del menú para que se vea la pantalla ya actualizada).
+  alElegir?: () => void;
 }) {
   const [isPending, startTransition] = useTransition();
 
@@ -24,6 +27,7 @@ export function PuntoSelector({
           startTransition(() => {
             seleccionarPunto(valor);
           });
+          alElegir?.();
         }}
         className="w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700 disabled:opacity-50"
       >

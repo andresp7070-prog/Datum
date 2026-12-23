@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `44bf306` | Inventario: SKU automático para los productos que no tienen (importación CSV y botón «Asignar SKU») |
 | 2026-12-23 | `ce229dc` | Inventario: la ficha del producto ya no muestra la categoría ni la marca |
 | 2026-12-23 | `7834dec` | Inventario: la lista de Productos ya no muestra la categoría ni la marca debajo del nombre |
 | 2026-12-23 | `60e7612` | Inventario: las etiquetas muestran Producto, Servicio, Insumo y Receta, todas las que apliquen |
@@ -47,6 +48,5 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 | 2026-07-07 | `1ffb85e` | Vender un producto compuesto descuenta sus insumos automáticamente (#30) |
 | 2026-07-07 | `111c664` | Renombra el botón de Producir a Guardar (#29) |
 | 2026-07-07 | `8411e5e` | Calcula cuánto se puede producir según el stock real de insumos (#28) |
-| 2026-07-07 | `f0e0320` | Agrega contenido por unidad y % de margen al crear un compuesto (#27) |
 
-_Se muestran los 40 más recientes de 56. Para ver todos: `git log -- src/app/(app)/inventario/ src/lib/inventario.ts src/lib/unidades.ts src/lib/fotos.ts src/lib/imagenes.ts src/lib/proveedores.ts src/lib/ejemplos-negocio.ts`._
+_Se muestran los 40 más recientes de 57. Para ver todos: `git log -- src/app/(app)/inventario/ src/lib/inventario.ts src/lib/unidades.ts src/lib/fotos.ts src/lib/imagenes.ts src/lib/proveedores.ts src/lib/ejemplos-negocio.ts`._

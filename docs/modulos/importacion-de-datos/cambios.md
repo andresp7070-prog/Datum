@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `44bf306` | Inventario: SKU automático para los productos que no tienen (importación CSV y botón «Asignar SKU») |
 | 2026-12-21 | `9596b40` | Velocidad de carga: las pantallas hacían 5 a 9 viajes seguidos a Supabase; ahora 2 a 4 |
 | 2026-12-16 | `787e514` | Arreglar todas las fechas y horas para que usen la hora de Colombia |
 | 2026-12-15 | `a33fd21` | Corregir conversión de unidades en el Paso 2 de importar recetas |

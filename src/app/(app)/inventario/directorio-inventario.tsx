@@ -7,11 +7,13 @@ import { etiquetaUnidad } from "@/lib/unidades";
 import { InventarioTabs } from "./inventario-tabs";
 import { EtiquetasItem } from "./etiquetas-item";
 import { AsignarSku } from "./asignar-sku";
+import { clasificarItem, siNo } from "@/lib/inventario-etiquetas";
 import { DescargarCsv } from "@/components/descargar-csv";
 
 type Item = {
   id: string;
   nombre: string;
+  sku: string | null;
   categoria: string | null;
   unidad: string;
   cantidad: number;
@@ -103,17 +105,31 @@ export function DirectorioInventario({
       return b.costo - a.costo;
     });
 
-  const filasCsv = filtrados.map((item) => ({
-    nombre: item.nombre,
-    tipo_stock: item.tieneReceta ? "Receta" : "Normal",
-    categoria: item.categoria ?? "",
-    marca: item.marca ?? "",
-    unidad: etiquetaUnidad(item.unidad),
-    cantidad: item.cantidad,
-    dias_restantes: item.diasRestantes ?? "",
-    costo: item.costo ?? "",
-    precio_venta: item.precio_venta ?? "",
-  }));
+  // Producto / Servicio / Insumo / Receta salen de la misma regla que las etiquetas de la pantalla
+  // (src/lib/inventario-etiquetas.ts): lo que ves en la lista es lo que baja en el archivo.
+  const filasCsv = filtrados.map((item) => {
+    const clase = clasificarItem({
+      tipo: item.tipo,
+      esInsumo: item.es_insumo,
+      usadoComoInsumo: item.usadoComoInsumo,
+      tieneReceta: item.tieneReceta,
+    });
+    return {
+      nombre: item.nombre,
+      sku: item.sku ?? "",
+      producto: siNo(clase.producto),
+      servicio: siNo(clase.servicio),
+      insumo: siNo(clase.insumo),
+      receta: siNo(clase.receta),
+      categoria: item.categoria ?? "",
+      marca: item.marca ?? "",
+      unidad: etiquetaUnidad(item.unidad),
+      cantidad: item.cantidad,
+      dias_restantes: item.diasRestantes ?? "",
+      costo: item.costo ?? "",
+      precio_venta: item.precio_venta ?? "",
+    };
+  });
 
   return (
     <div>
@@ -126,7 +142,11 @@ export function DirectorioInventario({
             filas={filasCsv}
             columnas={[
               { clave: "nombre", titulo: "Nombre" },
-              { clave: "tipo_stock", titulo: "Tipo de stock" },
+              { clave: "sku", titulo: "SKU" },
+              { clave: "producto", titulo: "Producto" },
+              { clave: "servicio", titulo: "Servicio" },
+              { clave: "insumo", titulo: "Insumo" },
+              { clave: "receta", titulo: "Receta" },
               { clave: "categoria", titulo: "Categoría" },
               { clave: "marca", titulo: "Marca" },
               { clave: "unidad", titulo: "Unidad" },

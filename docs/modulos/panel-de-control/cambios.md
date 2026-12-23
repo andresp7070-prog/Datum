@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `1d5773d` | Panel de control: tarjeta «Promociones: con y sin promoción» (SQL por correr; solo rama) |
 | 2026-12-23 | `f9e93b8` | Panel de control: sin utilidad neta — la tarjeta de arriba es «Total ventas» y «Rendimiento» muestra ventas y margen |
 | 2026-12-23 | `e52e8d7` | Panel de control: «Utilidad neta del período» es siempre la utilidad neta del período elegido (función SQL nueva panel_utilidad_neta) |
 | 2026-12-23 | `f9b50cf` | Panel de control: las cifras se suman en la base de datos (cinco funciones SQL) y la pantalla avisa si algo falla |

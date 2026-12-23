@@ -95,7 +95,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 - Confirmar el Panel con datos reales de un cliente (anotado 2026-12-23)
 - «Total ventas» del Panel sale de dos bases distintas según haya filtros o no (anotado 2026-12-23, ya era así y no se tocó)
 - Si un negocio llega a tener unas 10 veces más ventas que el banco de pruebas, panelventas() podría acercarse al límite de 8 s por consulta de Supab…
-- Tarjeta «Promociones: con y sin promoción»: SQL por correr y confirmar con datos reales (anotado 2026-12-23)
+- Tarjeta «Promociones: con y sin promoción»: confirmar con datos reales (anotado 2026-12-23)
 - El Panel se desborda hacia los lados en el celular (visto 2026-12-23, ya era así antes de la tarjeta de promociones)
 - Ideas para la tarjeta de promociones (no pedidas; anotadas 2026-12-23)
 

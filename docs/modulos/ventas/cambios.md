@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `a5f4898` | Panel de control y Ventas: clic en el nombre de la barra, sin subrayado, gráfica por hora a todo el ancho y solo 4 filtros de fecha |
 | 2026-12-22 | `6d67724` | Ventas: la tarjeta de la izquierda muestra el dinero vendido en el filtro (función nueva en la base de datos) |
 | 2026-12-22 | `d10622c` | Ventas: la primera tarjeta cuenta las ventas del filtro; "Vendido hoy" sigue siendo de hoy |
 | 2026-12-22 | `3b8c126` | Velocidad con volumen (parte sin SQL): día de Colombia y formatos de fecha y dinero sin crear un formateador por llamada |
@@ -47,6 +48,5 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 | 2026-11-20 | `2146b35` | Mostrar el error real si Factus falla al facturar una venta |
 | 2026-11-20 | `685440a` | Mostrar error real si falla la consulta de empresa en Agregar venta |
 | 2026-11-20 | `926e22b` | Agregar check de facturar electrónicamente en Agregar venta |
-| 2026-08-13 | `9fa4f85` | Paraleliza consultas independientes en 7 pantallas más |
 
-_Se muestran los 40 más recientes de 71. Para ver todos: `git log -- src/app/(app)/ventas/`._
+_Se muestran los 40 más recientes de 72. Para ver todos: `git log -- src/app/(app)/ventas/`._

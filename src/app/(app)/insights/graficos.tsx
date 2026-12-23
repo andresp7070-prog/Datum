@@ -358,9 +358,13 @@ export function GraficoBarrasAgrupadas({
 
   if (datos.length === 0) return null;
 
-  const anchoBarra = 26;
+  const anchoBarraMaximo = 26;
+  const anchoBarraMinimo = 14;
   const espacioBarras = 4;
-  const espacioGrupoMinimo = 22;
+  // El aire que se prefiere entre grupos, lo más apretado que se acepta antes de angostar las
+  // barras, y el tope hasta el que crece cuando sobra espacio.
+  const espacioGrupoPreferido = 22;
+  const espacioGrupoMinimo = 10;
   // Mismo criterio que GraficoBarras: el espacio entre grupos crece para
   // llenar el ancho disponible, pero con un tope — así con pocos meses los
   // grupos quedan juntos en vez de perdidos, y solo se separan de verdad a
@@ -369,11 +373,30 @@ export function GraficoBarrasAgrupadas({
   // Aire fijo a los lados para que la etiqueta del primer o último grupo no
   // se corte contra el borde del SVG.
   const margen = 28;
-  const grupoAncho = anchoBarra * 2 + espacioBarras;
-  const anchoNatural = datos.length * (grupoAncho + espacioGrupoMinimo) + espacioGrupoMinimo;
-  const anchoMaximo = datos.length * (grupoAncho + espacioGrupoMaximo) + espacioGrupoMaximo;
-  const interior = Math.min(Math.max(anchoNatural, anchoDisponible - margen * 2), anchoMaximo);
-  const espacioGrupo = (interior - datos.length * grupoAncho) / (datos.length + 1);
+  const n = datos.length;
+  const grupoDe = (barra: number) => barra * 2 + espacioBarras;
+  const disponible = Math.max(0, anchoDisponible - margen * 2);
+
+  let anchoBarra = anchoBarraMaximo;
+  let interior: number;
+  const anchoNatural = n * (grupoDe(anchoBarra) + espacioGrupoPreferido) + espacioGrupoPreferido;
+  if (disponible === 0 || disponible >= anchoNatural) {
+    // Cabe con holgura (o todavía no se midió el ancho): el aire entre grupos crece, con tope.
+    const anchoMaximo = n * (grupoDe(anchoBarra) + espacioGrupoMaximo) + espacioGrupoMaximo;
+    interior = Math.min(Math.max(anchoNatural, disponible), anchoMaximo);
+  } else {
+    // No cabe: primero se aprieta el aire entre grupos (hasta 10 px) y, si todavía no cabe, se
+    // angostan las barras hasta un mínimo legible — así el gráfico queda completo dentro de su
+    // tarjeta en vez de cortarse a la derecha. Solo si ni así cabe (muchísimos meses) queda la
+    // barra de desplazamiento.
+    anchoBarra = Math.min(
+      anchoBarraMaximo,
+      Math.max(anchoBarraMinimo, (disponible - (n + 1) * espacioGrupoMinimo - n * espacioBarras) / (2 * n)),
+    );
+    interior = Math.max(disponible, n * grupoDe(anchoBarra) + (n + 1) * espacioGrupoMinimo);
+  }
+  const grupoAncho = grupoDe(anchoBarra);
+  const espacioGrupo = (interior - n * grupoAncho) / (n + 1);
   const ancho = interior + margen * 2;
   const maxAbs = Math.max(1, ...datos.map((d) => Math.max(d.valorA, d.valorB ?? 0)));
   const baseY = alto - 8;

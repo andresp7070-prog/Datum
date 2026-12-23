@@ -793,42 +793,6 @@ async function ContenidoInsights({
                 </div>
               </div>
 
-              {/* Comparte fila con «Festivos vs. días normales» (1 columna); si el negocio no atiende
-                  festivos esa tarjeta no sale y esta ocupa toda la fila, sin hueco a la derecha. */}
-              <div
-                className={`rounded-xl border-2 border-gray-200 p-4 ${atiendeFestivos ? "md:col-span-3" : "md:col-span-4"}`}
-              >
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-medium text-gray-700">
-                    {mostrarPorAnio ? "Rendimiento por año" : "Rendimiento por mes"}
-                  </h3>
-                  {hayComparacion && <VariacionBadge actual={totalVentasActual} anterior={totalVentasAnterior} />}
-                </div>
-                {(mostrarPorAnio ? barrasRendimientoAnio : barrasRendimientoMes).length === 0 ? (
-                  <p className="text-sm text-gray-400">Aún no hay datos suficientes.</p>
-                ) : (
-                  <GraficoBarrasAgrupadas
-                    datos={mostrarPorAnio ? barrasRendimientoAnio : barrasRendimientoMes}
-                    leyendaA="Ventas"
-                    leyendaB="Utilidad"
-                  />
-                )}
-              </div>
-
-              {atiendeFestivos && (
-                <div className="rounded-xl border-2 border-gray-200 p-4">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs font-medium text-gray-700">Festivos vs. días normales</h3>
-                    {hayComparacion && <VariacionBadge actual={totalVentasActual} anterior={totalVentasAnterior} />}
-                  </div>
-                  {promedioFestivo === null && promedioNoFestivo === null ? (
-                    <p className="text-sm text-gray-400">Aún no hay ventas registradas.</p>
-                  ) : (
-                    <GraficoBarrasAgrupadas datos={barrasAgrupadasFestivos} leyendaA="Normal" leyendaB="Festivo" />
-                  )}
-                </div>
-              )}
-
               <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-2">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-medium text-gray-700">Ventas por día</h3>
@@ -865,6 +829,41 @@ async function ContenidoInsights({
                   <GraficoBarras datos={barrasHora} />
                 )}
               </div>
+
+              {/* «Rendimiento» y «Festivos vs. días normales» van cada una en su propio apartado, de lado
+                  a lado y debajo de la gráfica por hora (pedido de Andrés, 2026-12-23): en media fila o en
+                  una sola columna no cabían y se cortaban a la derecha. */}
+              <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-medium text-gray-700">
+                    {mostrarPorAnio ? "Rendimiento por año" : "Rendimiento por mes"}
+                  </h3>
+                  {hayComparacion && <VariacionBadge actual={totalVentasActual} anterior={totalVentasAnterior} />}
+                </div>
+                {(mostrarPorAnio ? barrasRendimientoAnio : barrasRendimientoMes).length === 0 ? (
+                  <p className="text-sm text-gray-400">Aún no hay datos suficientes.</p>
+                ) : (
+                  <GraficoBarrasAgrupadas
+                    datos={mostrarPorAnio ? barrasRendimientoAnio : barrasRendimientoMes}
+                    leyendaA="Ventas"
+                    leyendaB="Utilidad"
+                  />
+                )}
+              </div>
+
+              {atiendeFestivos && (
+                <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-medium text-gray-700">Festivos vs. días normales</h3>
+                    {hayComparacion && <VariacionBadge actual={totalVentasActual} anterior={totalVentasAnterior} />}
+                  </div>
+                  {promedioFestivo === null && promedioNoFestivo === null ? (
+                    <p className="text-sm text-gray-400">Aún no hay ventas registradas.</p>
+                  ) : (
+                    <GraficoBarrasAgrupadas datos={barrasAgrupadasFestivos} leyendaA="Normal" leyendaB="Festivo" />
+                  )}
+                </div>
+              )}
             </>
           )}
 

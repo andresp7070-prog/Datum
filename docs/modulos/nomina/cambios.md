@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `cc4a51c` | Celular: menú ☰ que se esconde en pantallas chicas y el Panel (y otras pantallas) que ya caben |
 | 2026-12-22 | `57ce2ea` | Pantallas menores: usan el perfil compartido (getPerfilActual) dentro de su tanda de consultas; Mi cuenta pide juntas sus tres consultas |
 | 2026-12-21 | `9596b40` | Velocidad de carga: las pantallas hacían 5 a 9 viajes seguidos a Supabase; ahora 2 a 4 |
 | 2026-12-16 | `787e514` | Arreglar todas las fechas y horas para que usen la hora de Colombia |

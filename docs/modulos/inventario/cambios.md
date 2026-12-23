@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `cc4a51c` | Celular: menú ☰ que se esconde en pantallas chicas y el Panel (y otras pantallas) que ya caben |
 | 2026-12-23 | `bad7163` | Inventario: el CSV de la lista trae columnas Sí/No (Producto, Servicio, Insumo, Receta) y el SKU |
 | 2026-12-23 | `44bf306` | Inventario: SKU automático para los productos que no tienen (importación CSV y botón «Asignar SKU») |
 | 2026-12-23 | `ce229dc` | Inventario: la ficha del producto ya no muestra la categoría ni la marca |
@@ -47,6 +48,5 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 | 2026-07-07 | `2a9fa07` | Corrige que los mensajes de error del servidor no se veían en producción (#32) |
 | 2026-07-07 | `ea1cf72` | Mensaje claro al elegir el mismo insumo dos veces en una receta (#31) |
 | 2026-07-07 | `1ffb85e` | Vender un producto compuesto descuenta sus insumos automáticamente (#30) |
-| 2026-07-07 | `111c664` | Renombra el botón de Producir a Guardar (#29) |
 
-_Se muestran los 40 más recientes de 58. Para ver todos: `git log -- src/app/(app)/inventario/ src/lib/inventario.ts src/lib/unidades.ts src/lib/fotos.ts src/lib/imagenes.ts src/lib/proveedores.ts src/lib/ejemplos-negocio.ts`._
+_Se muestran los 40 más recientes de 59. Para ver todos: `git log -- src/app/(app)/inventario/ src/lib/inventario.ts src/lib/unidades.ts src/lib/fotos.ts src/lib/imagenes.ts src/lib/proveedores.ts src/lib/ejemplos-negocio.ts`._

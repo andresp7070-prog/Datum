@@ -6,6 +6,7 @@ Cambios al código compartido por todos los módulos: base de datos (`schema.sql
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `cc4a51c` | Celular: menú ☰ que se esconde en pantallas chicas y el Panel (y otras pantallas) que ya caben |
 | 2026-12-23 | `1d5773d` | Panel de control: tarjeta «Promociones: con y sin promoción» (SQL por correr; solo rama) |
 | 2026-12-23 | `f9e93b8` | Panel de control: sin utilidad neta — la tarjeta de arriba es «Total ventas» y «Rendimiento» muestra ventas y margen |
 | 2026-12-23 | `e52e8d7` | Panel de control: «Utilidad neta del período» es siempre la utilidad neta del período elegido (función SQL nueva panel_utilidad_neta) |
@@ -65,6 +66,5 @@ Cambios al código compartido por todos los módulos: base de datos (`schema.sql
 | 2026-08-20 | `590c1a0` | Agrega formulario público de agendamiento en la landing con Google Calendar |
 | 2026-08-16 | `0bb3603` | Importaciones: acepta el signo $ en los números del CSV |
 | 2026-08-16 | `c50e684` | Importaciones: acepta comas como separador de miles en los números |
-| 2026-08-16 | `cc68c23` | Inventario: importar recetas en un segundo paso tras cargar productos |
 
-_Se muestran los 60 más recientes de 130. Para ver todos: `git log -- schema.sql migraciones/ vercel.json src/lib/ src/components/`._
+_Se muestran los 60 más recientes de 131. Para ver todos: `git log -- schema.sql migraciones/ vercel.json src/lib/ src/components/`._

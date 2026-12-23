@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `cc4a51c` | Celular: menú ☰ que se esconde en pantallas chicas y el Panel (y otras pantallas) que ya caben |
 | 2026-12-23 | `f8913ec` | /admin/panel: el selector de período ofrece solo las mismas 4 opciones que el Panel de los clientes; docs al día tras correr el SQL |
 | 2026-12-22 | `57ce2ea` | Pantallas menores: usan el perfil compartido (getPerfilActual) dentro de su tanda de consultas; Mi cuenta pide juntas sus tres consultas |
 | 2026-12-16 | `787e514` | Arreglar todas las fechas y horas para que usen la hora de Colombia |
@@ -47,6 +48,5 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 | 2026-08-12 | `a723f49` | CRM: borrar contacto/lead + historial completo (Calendar e interacciones) |
 | 2026-08-11 | `a58d443` | CRM: campos obligatorios al crear un lead + historial de cambios |
 | 2026-08-11 | `7da0a44` | Google Calendar: título editable, invitados y link de Meet automático |
-| 2026-08-11 | `1fab7b5` | CRM: agendar seguimientos en Google Calendar (modo leads) |
 
-_Se muestran los 40 más recientes de 57. Para ver todos: `git log -- src/app/(app)/admin/`._
+_Se muestran los 40 más recientes de 58. Para ver todos: `git log -- src/app/(app)/admin/`._

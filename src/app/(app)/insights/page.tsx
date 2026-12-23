@@ -522,6 +522,28 @@ async function ContenidoInsights({
                 </div>
               </div>
 
+              {/* «Rendimiento por mes/año» es la PRIMERA gráfica, justo debajo de las tres cifras de arriba (pedido de
+                  Andrés, 2026-12-23: «debe ir en el siguiente orden de arriba para abajo: Rendimiento por mes… tal
+                  cual como está, ese sería el único cambio»). Va en su propio apartado, a todo el ancho: en media fila o
+                  en una sola columna no cabía y se cortaba a la derecha. */}
+              <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-medium text-gray-700">
+                    {mostrarPorAnio ? "Rendimiento por año" : "Rendimiento por mes"}
+                  </h3>
+                  {hayComparacion && <VariacionBadge actual={totalVentasActual} anterior={totalVentasAnterior} />}
+                </div>
+                {(mostrarPorAnio ? barrasRendimientoAnio : barrasRendimientoMes).length === 0 ? (
+                  <p className="text-sm text-gray-400">Aún no hay datos suficientes.</p>
+                ) : (
+                  <GraficoBarrasAgrupadas
+                    datos={mostrarPorAnio ? barrasRendimientoAnio : barrasRendimientoMes}
+                    leyendaA="Ventas"
+                    leyendaB="Margen"
+                  />
+                )}
+              </div>
+
               <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-2">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-medium text-gray-700">Ventas por día</h3>
@@ -561,27 +583,8 @@ async function ContenidoInsights({
                 )}
               </div>
 
-              {/* «Rendimiento» y «Festivos vs. días normales» van cada una en su propio apartado, de lado
-                  a lado y debajo de la gráfica por hora (pedido de Andrés, 2026-12-23): en media fila o en
-                  una sola columna no cabían y se cortaban a la derecha. */}
-              <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-4">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-medium text-gray-700">
-                    {mostrarPorAnio ? "Rendimiento por año" : "Rendimiento por mes"}
-                  </h3>
-                  {hayComparacion && <VariacionBadge actual={totalVentasActual} anterior={totalVentasAnterior} />}
-                </div>
-                {(mostrarPorAnio ? barrasRendimientoAnio : barrasRendimientoMes).length === 0 ? (
-                  <p className="text-sm text-gray-400">Aún no hay datos suficientes.</p>
-                ) : (
-                  <GraficoBarrasAgrupadas
-                    datos={mostrarPorAnio ? barrasRendimientoAnio : barrasRendimientoMes}
-                    leyendaA="Ventas"
-                    leyendaB="Margen"
-                  />
-                )}
-              </div>
-
+              {/* «Festivos vs. días normales» va en su propio apartado, a todo el ancho y debajo de la gráfica por hora
+                  (pedido de Andrés, 2026-12-23): en media fila o en una sola columna no cabía y se cortaba a la derecha. */}
               {atiendeFestivos && (
                 <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

@@ -29,6 +29,8 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 - Hoy ninguna pantalla crea cupones que no sean de devolución (los de iniciativa se crearían aquí; la regla de uso ya existe en la base de datos).
 - Si cambias a qué productos aplica una promoción (productos, categoría, todo el catálogo, fidelidad) o cómo Agregar venta marca las líneas con la promoción (`promocion_id`; precio 0 en las unidades regaladas), revisa también la tarjeta de promociones del Panel de control (`panel_promociones()` en `schema.sql`): repite esas reglas en SQL.
+- El Historial de ventas y su CSV nombran la promoción de cada venta con `src/lib/promociones.ts` (`etiquetaTipoPromocion`, `descripcionDePromocion()`, `promocionesUsadasEnLaVenta()`): si agregas un tipo de promoción o cambias qué guarda una línea de venta, revisa ese archivo.
+- El CSV de la lista de Promociones trae las cifras de `vista_efectividad_promociones`, las mismas de la ficha: si cambias esa vista, cambian las dos.
 
 ## Pantallas, rutas y código
 
@@ -40,10 +42,11 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 **Acciones del servidor** (lo que se ejecuta al guardar o enviar algo): `promociones/actions.ts`.
 
-<details><summary>Archivos de apoyo (2): formularios, componentes y utilidades</summary>
+<details><summary>Archivos de apoyo (3): formularios, componentes y utilidades</summary>
 
 - `promociones/layout.tsx`
 - `promociones/nueva/nueva-promocion-form.tsx`
+- `lib/promociones.ts`
 
 </details>
 

@@ -14,9 +14,9 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
   - tarjeta de promociones activas.
   - _En el código:_ `promociones` (lee) en `resumen/page.tsx`; `vista_efectividad_promociones` (lee) en `resumen/page.tsx`.
 - **[Ventas](../ventas/README.md)**
-  - promociones vigentes que se aplican como descuento en cada línea.
-  - Agregar venta ofrece las promociones vigentes (solo si la empresa tiene Inventario).
-  - _En el código:_ `progreso_fidelidad` (llama) en `ventas/nueva/actions.ts`; `promocion_items` (lee) en `ventas/nueva/page.tsx`; `promociones` (lee) en `ventas/nueva/page.tsx`.
+  - promociones vigentes que se aplican como descuento en cada línea; el Historial de ventas muestra qué promoción usó cada venta (etiqueta «Promo: nombre · tipo» y columna «Promoción» del CSV: lee `ventas_items.promocion_id` y `promociones`, con `src/lib/promociones.ts`).
+  - Agregar venta ofrece las promociones vigentes (solo si la empresa tiene Inventario); el Historial de ventas y su CSV nombran la promoción de cada venta (nombre y tipo).
+  - _En el código:_ `progreso_fidelidad` (llama) en `ventas/nueva/actions.ts`; `promocion_items` (lee) en `ventas/nueva/page.tsx`; `promociones` (lee) en `ventas/exportar/route.ts`, `ventas/nueva/page.tsx`, y 1 más; importa `lib/promociones.ts`.
 
 ## Este módulo se apoya en
 
@@ -34,7 +34,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
   - _En el código:_ importa `lib/puntos.ts`.
   - _Detectado en el código; sin nota escrita a mano en `modulos.json`._
 - **[Ventas](../ventas/README.md)**
-  - el desempeño se calcula con `ventas_items.promocion_id` y `descuento_aplicado`.
+  - el desempeño se calcula con `ventas_items.promocion_id` y `descuento_aplicado`; el CSV de la lista trae esas mismas cifras por promoción.
   - _En el código:_ `ventas` (lee) en `promociones/page.tsx`.
 
 ## Tablas, vistas y funciones
@@ -63,9 +63,11 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 
 - De [Devoluciones y garantías (con cupones)](../devoluciones-y-garantias/README.md): `lib/cupones.ts`.
 - De [Puntos de venta y kiosko](../puntos-de-venta/README.md): `lib/puntos.ts`.
-- De la plataforma (utilidades de todos): `components/campo-moneda.tsx`, `components/descargar-csv.tsx`, `lib/empresa.ts`, `lib/fecha.ts`, `lib/formato.ts`, `lib/supabase/server.ts`, `lib/texto.ts`.
+- De la plataforma (utilidades de todos): `components/campo-moneda.tsx`, `components/descargar-csv.tsx`, `lib/csv.ts`, `lib/empresa.ts`, `lib/fecha.ts`, `lib/formato.ts`, `lib/supabase/server.ts`, `lib/texto.ts`.
 
 ## Cuidado antes de cambiar algo aquí
 
 - Hoy ninguna pantalla crea cupones que no sean de devolución (los de iniciativa se crearían aquí; la regla de uso ya existe en la base de datos).
 - Si cambias a qué productos aplica una promoción (productos, categoría, todo el catálogo, fidelidad) o cómo Agregar venta marca las líneas con la promoción (`promocion_id`; precio 0 en las unidades regaladas), revisa también la tarjeta de promociones del Panel de control (`panel_promociones()` en `schema.sql`): repite esas reglas en SQL.
+- El Historial de ventas y su CSV nombran la promoción de cada venta con `src/lib/promociones.ts` (`etiquetaTipoPromocion`, `descripcionDePromocion()`, `promocionesUsadasEnLaVenta()`): si agregas un tipo de promoción o cambias qué guarda una línea de venta, revisa ese archivo.
+- El CSV de la lista de Promociones trae las cifras de `vista_efectividad_promociones`, las mismas de la ficha: si cambias esa vista, cambian las dos.

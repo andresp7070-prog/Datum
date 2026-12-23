@@ -36,7 +36,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
   - vistas de ventas por día, resumen de ventas y utilidad por producto y categoría (sin filtros), y las funciones `panel_ventas()` (con filtros), `panel_ventas_por_hora()` y `panel_resumen_ventas()`, que suman `ventas`, `ventas_items` y `vista_resumen_ventas` en la base de datos.
   - _En el código:_ `vista_ventas_por_dia` (lee) en `insights/datos-panel.ts`.
 - **[Promociones y descuentos](../promociones/README.md)**
-  - el desempeño se calcula con `ventas_items.promocion_id` y `descuento_aplicado`.
+  - el desempeño se calcula con `ventas_items.promocion_id` y `descuento_aplicado`; el CSV de la lista trae esas mismas cifras por promoción.
   - _En el código:_ `ventas` (lee) en `promociones/page.tsx`.
 - **[Puntos de venta y kiosko](../puntos-de-venta/README.md)**
   - el kiosko guarda sus pedidos con `registrar_venta()`, igual que Agregar venta.
@@ -72,9 +72,9 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
   - Agregar venta valida y descuenta stock; sin el módulo Inventario se vende escribiendo el producto a mano.
   - _En el código:_ `inventario_items` (lee) en `ventas/actions.ts`, `ventas/exportar/route.ts`, y 4 más; importa `lib/inventario.ts`, `lib/unidades.ts`.
 - **[Promociones y descuentos](../promociones/README.md)**
-  - promociones vigentes que se aplican como descuento en cada línea.
-  - Agregar venta ofrece las promociones vigentes (solo si la empresa tiene Inventario).
-  - _En el código:_ `progreso_fidelidad` (llama) en `ventas/nueva/actions.ts`; `promocion_items` (lee) en `ventas/nueva/page.tsx`; `promociones` (lee) en `ventas/nueva/page.tsx`.
+  - promociones vigentes que se aplican como descuento en cada línea; el Historial de ventas muestra qué promoción usó cada venta (etiqueta «Promo: nombre · tipo» y columna «Promoción» del CSV: lee `ventas_items.promocion_id` y `promociones`, con `src/lib/promociones.ts`).
+  - Agregar venta ofrece las promociones vigentes (solo si la empresa tiene Inventario); el Historial de ventas y su CSV nombran la promoción de cada venta (nombre y tipo).
+  - _En el código:_ `progreso_fidelidad` (llama) en `ventas/nueva/actions.ts`; `promocion_items` (lee) en `ventas/nueva/page.tsx`; `promociones` (lee) en `ventas/exportar/route.ts`, `ventas/nueva/page.tsx`, y 1 más; importa `lib/promociones.ts`.
 - **[Puntos de venta y kiosko](../puntos-de-venta/README.md)**
   - las ventas guardan `punto_venta_id` y el Historial se filtra por el punto elegido en la barra lateral.
   - _En el código:_ importa `lib/puntos.ts`.
@@ -117,7 +117,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 | `perfiles` | tabla | Plataforma | lee | `ventas/actions.ts`, `ventas/exportar/route.ts`, `ventas/nueva/actions.ts` |
 | `progreso_fidelidad` | función | Promociones y descuentos | llama | `ventas/nueva/actions.ts` |
 | `promocion_items` | tabla | Promociones y descuentos | lee | `ventas/nueva/page.tsx` |
-| `promociones` | tabla | Promociones y descuentos | lee | `ventas/nueva/page.tsx` |
+| `promociones` | tabla | Promociones y descuentos | lee | `ventas/exportar/route.ts`, `ventas/nueva/page.tsx`, `ventas/page.tsx` |
 | `registrar_apartado` | función | Apartados | llama | `ventas/nueva/actions.ts` |
 | `vista_estado_resultados` | vista | Estado de pérdidas y ganancias (P y G) | lee | `ventas/proyecciones/page.tsx` |
 
@@ -126,6 +126,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 - De [Devoluciones y garantías (con cupones)](../devoluciones-y-garantias/README.md): `lib/cupones.ts`, `lib/devoluciones.ts`.
 - De [Facturación electrónica (Factus)](../facturacion-electronica/README.md): `lib/cupon-de-venta.ts`, `lib/factus.ts`.
 - De [Inventario](../inventario/README.md): `lib/inventario.ts`, `lib/unidades.ts`.
+- De [Promociones y descuentos](../promociones/README.md): `lib/promociones.ts`.
 - De [Puntos de venta y kiosko](../puntos-de-venta/README.md): `lib/puntos.ts`.
 - De la plataforma (utilidades de todos): `components/campo-moneda.tsx`, `lib/csv.ts`, `lib/empresa.ts`, `lib/fecha.ts`, `lib/formato.ts`, `lib/leer-todas.ts`, `lib/supabase/admin.ts`, `lib/supabase/server.ts`, `lib/texto.ts`.
 

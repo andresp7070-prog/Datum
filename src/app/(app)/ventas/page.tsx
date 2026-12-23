@@ -31,6 +31,12 @@ import {
   parametrosDelFiltro,
 } from "./consulta-ventas";
 import { formatoPesos } from "@/lib/formato";
+import {
+  promocionesUsadasEnLaVenta,
+  textoDeEtiqueta,
+  type LineaConPromocion,
+  type PromocionUsada,
+} from "@/lib/promociones";
 
 type ItemLinea = {
   item_id: string | null;
@@ -249,20 +255,24 @@ export default async function VentasPage({
   }
   const pagina = Math.min(paginaPedida, totalPaginas);
 
-  // Marca de devolución y cupón de cada venta de esta página. Van en consultas aparte —
+  // Marca de devolución, cupón y promoción de cada venta de esta página. Van en consultas aparte —
   // y no dentro de la de ventas — a propósito: si una falla, el Historial sigue cargando
-  // normal, solo sin esa marca (y avisa). Las dos solo necesitan los ids de la página, así
-  // que salen juntas (antes iban una detrás de otra).
+  // normal, solo sin esa marca (y avisa). Solo necesitan los ids de la página, así que salen
+  // juntas (antes iban una detrás de otra).
   const devolucionesPorVenta = new Map<string, DevolucionDeVenta[]>();
   let errorMarcasDevolucion: string | null = null;
   // Cuánto cubrió un cupón en cada venta de esta página (solo las que usaron uno).
   const cuponPorVenta = new Map<string, number>();
   let errorMarcasCupon: string | null = null;
+  // Las promociones que usó cada venta de esta página (solo las que usaron alguna).
+  const promocionesPorVenta = new Map<string, PromocionUsada[]>();
+  let errorMarcasPromocion: string | null = null;
   if (ventas.length > 0) {
     const idsVentas = ventas.map((venta) => venta.id);
     const [
       { data: devolucionesData, error: errorDevoluciones },
       { data: cuponesData, error: errorCupones },
+      { data: promocionesData, error: errorPromociones },
     ] = await Promise.all([
       supabase
         .from("devoluciones")
@@ -275,6 +285,19 @@ export default async function VentasPage({
         .eq("empresa_id", empresaId)
         .gt("cupon_monto", 0)
         .in("id", idsVentas),
+      // La promoción no se guarda en la venta sino en cada una de sus líneas (ver
+      // src/lib/promociones.ts). `!inner` + el filtro de abajo dejan solo las ventas que tienen
+      // alguna línea con promoción, y de ellas solo esas líneas. Parte de `ventas` (máximo
+      // VENTAS_POR_PAGINA filas) y no de `ventas_items` para no toparse con el corte de 1.000
+      // filas de Supabase.
+      supabase
+        .from("ventas")
+        .select(
+          "id, ventas_items!inner ( promocion_id, descuento_aplicado, promociones ( nombre, tipo_promocion, valor ) )",
+        )
+        .eq("empresa_id", empresaId)
+        .in("id", idsVentas)
+        .not("ventas_items.promocion_id", "is", null),
     ]);
 
     if (errorDevoluciones) {
@@ -295,6 +318,19 @@ export default async function VentasPage({
     } else {
       for (const fila of (cuponesData ?? []) as { id: string; cupon_monto: number | string }[]) {
         cuponPorVenta.set(fila.id, Number(fila.cupon_monto));
+      }
+    }
+
+    if (errorPromociones) {
+      errorMarcasPromocion = errorPromociones.message;
+    } else {
+      const filas = (promocionesData ?? []) as unknown as {
+        id: string;
+        ventas_items: LineaConPromocion[];
+      }[];
+      for (const fila of filas) {
+        const usadas = promocionesUsadasEnLaVenta(fila.ventas_items);
+        if (usadas.length > 0) promocionesPorVenta.set(fila.id, usadas);
       }
     }
   }
@@ -473,6 +509,12 @@ export default async function VentasPage({
           está completa, pero no se ve el cupón de cada una.
         </p>
       )}
+      {errorMarcasPromocion && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
+          No se pudo revisar qué ventas usaron una promoción ({errorMarcasPromocion}). La lista de
+          ventas está completa, pero no se ve la promoción de cada una.
+        </p>
+      )}
 
       {ventas.length === 0 ? (
         <p className="text-gray-400">
@@ -535,6 +577,27 @@ export default async function VentasPage({
                     {venta.importada && (
                       <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-500">
                         Venta importada
+                      </span>
+                    )}
+                    {/* Una etiqueta por cada promoción que usó la venta, con su nombre y su tipo
+                        («Promo: Martes de café · 2x1»), y otra si pagó con un cupón. Al pasar el
+                        mouse por la promoción se ve cuánto descontó en esta venta. */}
+                    {(promocionesPorVenta.get(venta.id) ?? []).map((promocion) => (
+                      <span
+                        key={promocion.id}
+                        title={
+                          promocion.descuento > 0
+                            ? `Esta promoción descontó ${formatoPesos(promocion.descuento)} en la venta`
+                            : undefined
+                        }
+                        className="ml-2 inline-block max-w-full rounded-xl bg-amber-50 px-2 py-0.5 align-middle text-[11px] font-medium text-amber-600 ring-1 ring-inset ring-amber-600/25"
+                      >
+                        Promo: {textoDeEtiqueta(promocion)}
+                      </span>
+                    ))}
+                    {(cuponPorVenta.get(venta.id) ?? 0) > 0 && (
+                      <span className="ml-2 rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700">
+                        Cupón
                       </span>
                     )}
                     {marcasDevolucion.map((marca) => (

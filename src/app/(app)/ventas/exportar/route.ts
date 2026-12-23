@@ -4,12 +4,18 @@ import { generarCsv } from "@/lib/csv";
 import { formatoFechaHora } from "@/lib/fecha";
 import { leerTodas } from "@/lib/leer-todas";
 import { etiquetaMetodoPago, filtroDesdeParametros, limitesDelFiltro } from "../consulta-ventas";
+import {
+  promocionesUsadasEnLaVenta,
+  textoParaCsv,
+  type LineaConPromocion,
+} from "@/lib/promociones";
 
 // Descarga TODAS las ventas del filtro activo del Historial (no solo la página
-// que se ve en pantalla), en el mismo formato de siempre más tres columnas:
+// que se ve en pantalla), en el mismo formato de siempre más cuatro columnas:
 // "Cupón usado" (lo que cubrió un cupón; "Monto" es lo que el cliente pagó),
-// "Importada" y "Anulada". Lee en tandas de 1.000 porque Supabase corta cada
-// consulta ahí sin avisar (ver src/lib/leer-todas.ts).
+// "Promoción" (nombre y tipo de cada promoción que usó la venta, separadas con
+// «;» si fueron varias), "Importada" y "Anulada". Lee en tandas de 1.000 porque
+// Supabase corta cada consulta ahí sin avisar (ver src/lib/leer-todas.ts).
 const MAXIMO_VENTAS = 50_000;
 
 type VentaExportada = {
@@ -20,11 +26,11 @@ type VentaExportada = {
   metodo_pago: string | null;
   anulada: boolean;
   importada: boolean;
-  ventas_items: {
+  ventas_items: (LineaConPromocion & {
     cantidad: number;
     nombre_libre: string | null;
     inventario_items: { nombre: string } | null;
-  }[];
+  })[];
 };
 
 function texto(mensaje: string, status: number) {
@@ -76,7 +82,7 @@ export async function GET(request: Request) {
       let consulta = supabase
         .from("ventas")
         .select(
-          "fecha, cliente_nombre, monto, cupon_monto, metodo_pago, anulada, importada, ventas_items ( cantidad, nombre_libre, inventario_items ( nombre ) )",
+          "fecha, cliente_nombre, monto, cupon_monto, metodo_pago, anulada, importada, ventas_items ( cantidad, nombre_libre, promocion_id, descuento_aplicado, inventario_items ( nombre ), promociones ( nombre, tipo_promocion, valor ) )",
         )
         .eq("empresa_id", perfil.empresa_id)
         .order("fecha", { ascending: false })
@@ -106,6 +112,7 @@ export async function GET(request: Request) {
     cliente: venta.cliente_nombre ?? "",
     monto: Number(venta.monto),
     cupon: Number(venta.cupon_monto) > 0 ? Number(venta.cupon_monto) : "",
+    promocion: promocionesUsadasEnLaVenta(venta.ventas_items).map(textoParaCsv).join("; "),
     metodo_pago: venta.metodo_pago
       ? (etiquetaMetodoPago[venta.metodo_pago] ?? venta.metodo_pago)
       : "",
@@ -124,6 +131,7 @@ export async function GET(request: Request) {
     { clave: "cliente", titulo: "Cliente" },
     { clave: "monto", titulo: "Monto" },
     { clave: "cupon", titulo: "Cupón usado" },
+    { clave: "promocion", titulo: "Promoción" },
     { clave: "metodo_pago", titulo: "Método de pago" },
     { clave: "productos", titulo: "Productos" },
     { clave: "importada", titulo: "Importada" },

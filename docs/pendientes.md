@@ -5,7 +5,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 > Cada carpeta de `docs/` guarda sus propios pendientes en un archivo `pendientes.md` (texto movido sin cambios desde `CLAUDE.md` el 2026-12-22). Esta página es el **índice**: se rellena sola con `python3 docs/herramientas/actualizar_mapas.py`.
 
 <!-- generado:inicio indice -->
-**41 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
+**45 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
 
 | Carpeta | Abiertos | Resueltos |
 |---|---:|---:|
@@ -24,7 +24,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 | [Landing pública y agendamiento](modulos/landing-y-agendamiento/pendientes.md) | 1 | 1 |
 | [Nómina](modulos/nomina/pendientes.md) | 0 | 1 |
 | [Panel de control (Insights)](modulos/panel-de-control/pendientes.md) | 5 | 6 |
-| [Promociones y descuentos](modulos/promociones/pendientes.md) | 1 | 0 |
+| [Promociones y descuentos](modulos/promociones/pendientes.md) | 5 | 0 |
 | [Puntos de venta y kiosko](modulos/puntos-de-venta/pendientes.md) | 1 | 0 |
 | [Estado de pérdidas y ganancias (P y G)](modulos/pyg/pendientes.md) | 0 | 0 |
 | [Resumen](modulos/resumen/pendientes.md) | 0 | 0 |
@@ -101,6 +101,10 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 ### Promociones y descuentos  ([abrir](modulos/promociones/pendientes.md))
 
 - La ficha de una promoción no muestra la comparación con y sin promoción que sí muestra el Panel de control (anotado 2026-12-23, idea, no pedida)
+- «Unidades con descuento» y «Dinero regalado/descontado» cuentan también las ventas ANULADAS; las otras cuatro cifras no (anotado 2026-12-23 al arma…
+- La pantalla de Promociones ahora tarda más porque trae las cifras para el CSV (medido 2026-12-23)
+- El nombre de los tipos de promoción está escrito en tres archivos (anotado 2026-12-23)
+- Ideas (no pedidas; anotadas 2026-12-23)
 
 ### Puntos de venta y kiosko  ([abrir](modulos/puntos-de-venta/pendientes.md))
 

@@ -5,6 +5,7 @@ import { getPerfilActual } from "@/lib/empresa";
 import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { ahoraFecha, formatoDiaCorto, formatoFecha } from "@/lib/fecha";
 import { DescargarCsv } from "@/components/descargar-csv";
+import type { ColumnaCsv } from "@/lib/csv";
 import {
   agruparUsosPorCupon,
   estadoCupon,
@@ -12,6 +13,7 @@ import {
   type UsoDeCupon,
 } from "@/lib/cupones";
 import { formatoPesos } from "@/lib/formato";
+import { etiquetaTipoPromocion } from "@/lib/promociones";
 
 type Promocion = {
   id: string;
@@ -35,17 +37,31 @@ type Cupon = {
   devoluciones: { ventas: { numero_venta: number | null } | null } | null;
 };
 
+// Las cifras de ventas de una promoción: las mismas del cuadro «Desempeño» de su ficha
+// (`promociones/[id]/page.tsx`), que salen de la misma vista.
+type CifrasDePromocion = {
+  promocion_id: string;
+  ventas_con_este_descuento: number | string;
+  ingresos_de_esas_ventas: number | string;
+  ticket_promedio: number | string;
+  unidades_con_descuento: number | string;
+  descuento_total_otorgado: number | string;
+  ventas_totales_del_periodo: number | string;
+};
+
+// Columnas nuevas del CSV, con los mismos nombres que tienen en la ficha de la promoción.
+const COLUMNAS_CIFRAS_CSV: (ColumnaCsv & { campo: keyof CifrasDePromocion })[] = [
+  { clave: "ventas_con_promocion", titulo: "Ventas con este descuento", campo: "ventas_con_este_descuento" },
+  { clave: "ingresos", titulo: "Ingresos de esas ventas", campo: "ingresos_de_esas_ventas" },
+  { clave: "ticket_promedio", titulo: "Ticket promedio", campo: "ticket_promedio" },
+  { clave: "unidades", titulo: "Unidades con descuento", campo: "unidades_con_descuento" },
+  { clave: "dinero_descontado", titulo: "Dinero regalado/descontado", campo: "descuento_total_otorgado" },
+  { clave: "ventas_totales_periodo", titulo: "Ventas totales del período", campo: "ventas_totales_del_periodo" },
+];
+
 function formatoMoneda(valor: number) {
   return formatoPesos(valor);
 }
-
-const etiquetaTipo: Record<string, string> = {
-  descuento_porcentaje: "Descuento %",
-  descuento_fijo: "Descuento fijo",
-  "2x1": "2x1",
-  lleve_x_gratis: "Lleve X gratis",
-  fidelidad: "Fidelidad",
-};
 
 function estadoPromocion(p: Promocion) {
   if (!p.activo) return { etiqueta: "Desactivada", clase: "text-gray-400" };
@@ -87,6 +103,7 @@ export default async function PromocionesPage() {
     { data, error: errorPromociones },
     { data: dataCupones, error: errorCupones },
     { data: dataUsos, error: errorUsos },
+    { data: dataCifras, error: errorCifras },
   ] = await Promise.all([
     query,
     supabase
@@ -104,10 +121,23 @@ export default async function PromocionesPage() {
       .eq("empresa_id", perfil.empresa_id)
       .not("cupon_id", "is", null)
       .order("fecha", { ascending: false }),
+    // Las cifras de ventas de cada promoción, solo para las columnas nuevas del CSV. Consulta
+    // aparte —y no pegada a la de promociones— por la misma razón que la de arriba: si falla,
+    // la lista sigue completa y solo el CSV pierde esas columnas (y se avisa). La vista trae una
+    // fila por promoción, así que no se acerca al corte de 1.000 filas de Supabase.
+    supabase
+      .from("vista_efectividad_promociones")
+      .select(
+        "promocion_id, ventas_con_este_descuento, ingresos_de_esas_ventas, ticket_promedio, unidades_con_descuento, descuento_total_otorgado, ventas_totales_del_periodo",
+      )
+      .eq("empresa_id", perfil.empresa_id),
   ]);
   const usosPorCupon = agruparUsosPorCupon((dataUsos ?? []) as unknown as UsoDeCupon[]);
 
   const promociones = (data ?? []) as Promocion[];
+  const cifrasPorPromocion = new Map(
+    ((dataCifras ?? []) as CifrasDePromocion[]).map((fila) => [fila.promocion_id, fila]),
+  );
 
   const hoyColombia = ahoraFecha();
   const cupones = ((dataCupones ?? []) as unknown as Cupon[])
@@ -119,14 +149,25 @@ export default async function PromocionesPage() {
     0,
   );
 
-  const filasCsv = promociones.map((p) => ({
-    nombre: p.nombre,
-    tipo: etiquetaTipo[p.tipo_promocion] ?? p.tipo_promocion,
-    codigo: p.codigo ?? "",
-    fecha_inicio: p.fecha_inicio,
-    fecha_fin: p.fecha_fin,
-    estado: estadoPromocion(p).etiqueta,
-  }));
+  // Si las cifras no se pudieron leer, el CSV sale SIN esas columnas (y la pantalla avisa): una
+  // celda vacía o en cero se confundiría con «esta promoción no vendió nada».
+  const columnasCifras = errorCifras ? [] : COLUMNAS_CIFRAS_CSV;
+  const filasCsv = promociones.map((p) => {
+    const cifras = cifrasPorPromocion.get(p.id);
+    const fila: Record<string, string | number | null> = {
+      nombre: p.nombre,
+      tipo: etiquetaTipoPromocion[p.tipo_promocion] ?? p.tipo_promocion,
+      codigo: p.codigo ?? "",
+      fecha_inicio: p.fecha_inicio,
+      fecha_fin: p.fecha_fin,
+      estado: estadoPromocion(p).etiqueta,
+    };
+    for (const columna of columnasCifras) {
+      // Una promoción sin fila en la vista (no debería pasar) deja las celdas vacías, no en cero.
+      fila[columna.clave] = cifras ? Number(cifras[columna.campo]) : "";
+    }
+    return fila;
+  });
 
   return (
     <div>
@@ -142,6 +183,7 @@ export default async function PromocionesPage() {
               { clave: "fecha_inicio", titulo: "Fecha inicio" },
               { clave: "fecha_fin", titulo: "Fecha fin" },
               { clave: "estado", titulo: "Estado" },
+              ...columnasCifras.map(({ clave, titulo }) => ({ clave, titulo })),
             ]}
             nombreArchivo="promociones.csv"
           />
@@ -153,6 +195,13 @@ export default async function PromocionesPage() {
           </Link>
         </div>
       </div>
+
+      {errorCifras && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
+          No se pudieron cargar las cifras de ventas de las promociones ({errorCifras.message}). La
+          lista está completa, pero el CSV saldrá sin las columnas de ventas.
+        </p>
+      )}
 
       {errorPromociones ? (
         <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
@@ -174,7 +223,7 @@ export default async function PromocionesPage() {
                     <p className="text-sm font-medium text-gray-900">{p.nombre}</p>
                     <p className="text-xs text-gray-400">
                       {[
-                        etiquetaTipo[p.tipo_promocion] ?? p.tipo_promocion,
+                        etiquetaTipoPromocion[p.tipo_promocion] ?? p.tipo_promocion,
                         p.codigo,
                         p.punto_venta_id ? nombrePorPunto.get(p.punto_venta_id) : puntosVenta.length > 0 ? "Todos los puntos" : null,
                       ]

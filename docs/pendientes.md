@@ -5,7 +5,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 > Cada carpeta de `docs/` guarda sus propios pendientes en un archivo `pendientes.md` (texto movido sin cambios desde `CLAUDE.md` el 2026-12-22). Esta página es el **índice**: se rellena sola con `python3 docs/herramientas/actualizar_mapas.py`.
 
 <!-- generado:inicio indice -->
-**38 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
+**41 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
 
 | Carpeta | Abiertos | Resueltos |
 |---|---:|---:|
@@ -23,8 +23,8 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 | [Inventario](modulos/inventario/pendientes.md) | 3 | 0 |
 | [Landing pública y agendamiento](modulos/landing-y-agendamiento/pendientes.md) | 1 | 1 |
 | [Nómina](modulos/nomina/pendientes.md) | 0 | 1 |
-| [Panel de control (Insights)](modulos/panel-de-control/pendientes.md) | 4 | 4 |
-| [Promociones y descuentos](modulos/promociones/pendientes.md) | 0 | 0 |
+| [Panel de control (Insights)](modulos/panel-de-control/pendientes.md) | 6 | 5 |
+| [Promociones y descuentos](modulos/promociones/pendientes.md) | 1 | 0 |
 | [Puntos de venta y kiosko](modulos/puntos-de-venta/pendientes.md) | 1 | 0 |
 | [Estado de pérdidas y ganancias (P y G)](modulos/pyg/pendientes.md) | 0 | 0 |
 | [Resumen](modulos/resumen/pendientes.md) | 0 | 0 |
@@ -93,9 +93,15 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 ### Panel de control (Insights)  ([abrir](modulos/panel-de-control/pendientes.md))
 
 - Confirmar el Panel con datos reales de un cliente (anotado 2026-12-23)
-- Borrar panelutilidadneta(), que quedó sin uso (anotado 2026-12-23)
 - «Total ventas» del Panel sale de dos bases distintas según haya filtros o no (anotado 2026-12-23, ya era así y no se tocó)
 - Si un negocio llega a tener unas 10 veces más ventas que el banco de pruebas, panelventas() podría acercarse al límite de 8 s por consulta de Supab…
+- Tarjeta «Promociones: con y sin promoción»: SQL por correr y confirmar con datos reales (anotado 2026-12-23)
+- El Panel se desborda hacia los lados en el celular (visto 2026-12-23, ya era así antes de la tarjeta de promociones)
+- Ideas para la tarjeta de promociones (no pedidas; anotadas 2026-12-23)
+
+### Promociones y descuentos  ([abrir](modulos/promociones/pendientes.md))
+
+- La ficha de una promoción no muestra la comparación con y sin promoción que sí muestra el Panel de control (anotado 2026-12-23, idea, no pedida)
 
 ### Puntos de venta y kiosko  ([abrir](modulos/puntos-de-venta/pendientes.md))
 

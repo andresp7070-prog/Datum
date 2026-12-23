@@ -6,6 +6,9 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 
 ## Si cambias algo aquí, revisa también
 
+- **[Panel de control (Insights)](../panel-de-control/README.md)**
+  - tarjeta «Promociones: con y sin promoción» (función `panel_promociones()`): repite en SQL a qué productos aplica una promoción y cómo Agregar venta marca las líneas.
+  - la tarjeta «Promociones: con y sin promoción» (función `panel_promociones()`, sobre `promociones`, `promocion_items`, `ventas`, `ventas_items` e `inventario_items`).
 - **[Resumen](../resumen/README.md)**
   - promociones vigentes y cuántas ventas generó cada una (`vista_efectividad_promociones`).
   - tarjeta de promociones activas.
@@ -65,3 +68,4 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 ## Cuidado antes de cambiar algo aquí
 
 - Hoy ninguna pantalla crea cupones que no sean de devolución (los de iniciativa se crearían aquí; la regla de uso ya existe en la base de datos).
+- Si cambias a qué productos aplica una promoción (productos, categoría, todo el catálogo, fidelidad) o cómo Agregar venta marca las líneas con la promoción (`promocion_id`; precio 0 en las unidades regaladas), revisa también la tarjeta de promociones del Panel de control (`panel_promociones()` en `schema.sql`): repite esas reglas en SQL.

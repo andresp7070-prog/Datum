@@ -22,6 +22,9 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
   - sección de nómina (gasto en sueldos, aportes, prestaciones).
   - gasto en sueldos, aportes y prestaciones de los períodos pagados (función `panel_nomina()`, sobre `nomina_detalles` y `nomina_periodos`).
   - _En el código:_ `empleados` (lee) en `insights/seccion-nomina.tsx`.
+- **[Promociones y descuentos](../promociones/README.md)**
+  - tarjeta «Promociones: con y sin promoción» (función `panel_promociones()`): repite en SQL a qué productos aplica una promoción y cómo Agregar venta marca las líneas.
+  - la tarjeta «Promociones: con y sin promoción» (función `panel_promociones()`, sobre `promociones`, `promocion_items`, `ventas`, `ventas_items` e `inventario_items`).
 - **[Puntos de venta y kiosko](../puntos-de-venta/README.md)**
   - las gráficas respetan el punto elegido.
   - _En el código:_ importa `lib/puntos.ts`.
@@ -43,8 +46,8 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 | `insights_resumen_ia` | tabla | — |
 | `panel_clientes` | función | — |
 | `panel_nomina` | función | — |
+| `panel_promociones` | función | — |
 | `panel_resumen_ventas` | función | — |
-| `panel_utilidad_neta` | función | — |
 | `panel_ventas` | función | — |
 | `panel_ventas_por_hora` | función | — |
 
@@ -67,7 +70,8 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 
 ## Cuidado antes de cambiar algo aquí
 
-- Las cifras se suman en la base de datos con cinco funciones (`panel_ventas`, `panel_ventas_por_hora`, `panel_resumen_ventas`, `panel_clientes` y `panel_nomina`), al final de `schema.sql` y en `migraciones/2026-12-23-panel-cifras-en-sql.sql`. (Hay una sexta, `panel_utilidad_neta`, sin uso: pendiente de borrar con el próximo SQL; ver `pendientes.md`.) Si cambias una tabla o vista que leen (`ventas`, `ventas_items`, `inventario_items`, `vista_resumen_ventas`, `festivos`, `nomina_periodos`, `nomina_detalles`) o la regla de «venta anulada», revisa también esas funciones. Cambiar una función es cambiar `schema.sql`: se corre a mano en las dos bases y el código que depende de eso sube a `main` solo después. No volver a bajar filas a la pantalla para sumarlas: Supabase corta en 1.000 sin avisar.
+- Las cifras se suman en la base de datos con cinco funciones (`panel_ventas`, `panel_ventas_por_hora`, `panel_resumen_ventas`, `panel_clientes` y `panel_nomina`), al final de `schema.sql` y en `migraciones/2026-12-23-panel-cifras-en-sql.sql`. (Hay una sexta, `panel_promociones`, para la tarjeta de promociones, en `migraciones/2026-12-23-panel-promociones.sql`; ese mismo script borra `panel_utilidad_neta`, que ya no se usaba.) Si cambias una tabla o vista que leen (`ventas`, `ventas_items`, `inventario_items`, `vista_resumen_ventas`, `festivos`, `nomina_periodos`, `nomina_detalles`) o la regla de «venta anulada», revisa también esas funciones. Cambiar una función es cambiar `schema.sql`: se corre a mano en las dos bases y el código que depende de eso sube a `main` solo después. No volver a bajar filas a la pantalla para sumarlas: Supabase corta en 1.000 sin avisar.
 - La página tiene dos caminos: sin ningún filtro lee las vistas de siempre y con algún filtro llama a `panel_ventas()`. El Panel NO muestra utilidad neta (decidido por Andrés, 2026-12-23: esa se ve en Estado de P y G): la tarjeta de arriba es «Total ventas» y «Rendimiento por mes/año» muestra ventas y margen (ventas − costo de lo vendido, sin gastos; leyenda «Margen»). Sin filtros salen de `vista_estado_resultados` (`ingresos_por_ventas` y `utilidad_bruta`) y con filtros de `panel_ventas()`. Ojo: sin filtros las ventas son `ventas.monto` (lo que el cliente pagó, descontado el cupón) y con filtros son la suma de las líneas (valor de los productos): difieren en ventas con cupón o notas débito. «Margen por producto» compara margen contra margen.
 - Una nota débito sube `ventas.monto` pero no aparece desglosada por producto, día u hora.
+- La tarjeta de promociones (`seccion-promociones.tsx`, función `panel_promociones()`) decide a qué productos aplica cada promoción con las MISMAS reglas que `promocionesAplicables()` de Agregar venta (productos elegidos; si no hay, la categoría; si tampoco, todo el catálogo; en fidelidad, `item_regalo_id`) y cuenta TODO lo vendido de esos productos en los días de la promoción, no solo las líneas marcadas con `promocion_id` (en 2x1, «lleve X gratis» y fidelidad solo se marca la unidad regalada, que vale $0). Si cambia una de esas reglas, o cómo Agregar venta marca las líneas, hay que cambiar también la función. `GraficoBarrasAgrupadas` tiene dos opciones apagadas por defecto (`mostrarValores` y `acortarEtiquetas`) que solo usa esa tarjeta.
 - Los selectores de período del Panel de los clientes (`insights/filtro-fecha.tsx`) y del panel interno `/admin/panel` (`admin/panel/filtro-periodo.tsx`) solo ofrecen Este mes, Mes anterior, Este año y Personalizado; la página y `lib/periodos.ts` siguen entendiendo `todo`, `7d`, `15d` y `30d` solo para enlaces viejos. Las barras con enlace de `graficos.tsx` llevan una zona de clic invisible (columna completa); si se agrega un gráfico nuevo con enlaces, tiene que llevarla también, o solo responderá el clic justo sobre las letras.

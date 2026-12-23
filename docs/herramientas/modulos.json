@@ -268,7 +268,7 @@
       "cuidado": [
         "Hoy una devolución con reembolso o cupón NO resta nada de P y G (decisión pendiente de Andrés; Oficina recomienda reconocerla — ver devoluciones-y-garantias/pendientes).",
         "El pago real de la prima o las cesantías NUNCA se registra aparte en Gastos: ya se reconoció mes a mes al pagar cada nómina (sería contarlo dos veces).",
-        "La cuenta de la utilidad neta (ventas − costo de lo vendido + otros ingresos − gastos) vive en DOS lugares que se cambian juntos: `vista_estado_resultados` (esta pantalla; el Panel de control sin filtros lee de ahí las ventas y el margen) y `utilidad_neta_mes()` (Resumen). Hay una tercera copia sin uso, `panel_utilidad_neta()`, pendiente de borrar (ver panel-de-control/pendientes). Si cambia esa cuenta, o la forma de `finanzas_movimientos` (tipo, monto, fecha, punto de venta), revisa las dos."
+        "La cuenta de la utilidad neta (ventas − costo de lo vendido + otros ingresos − gastos) vive en DOS lugares que se cambian juntos: `vista_estado_resultados` (esta pantalla; el Panel de control sin filtros lee de ahí las ventas y el margen) y `utilidad_neta_mes()` (Resumen). (Una tercera copia, `panel_utilidad_neta()`, se borró con `migraciones/2026-12-23-panel-promociones.sql`.) Si cambia esa cuenta, o la forma de `finanzas_movimientos` (tipo, monto, fecha, punto de venta), revisa las dos."
       ],
       "grupo": "Medir y decidir",
       "corto": "P y G",
@@ -339,10 +339,15 @@
         {
           "modulo": "resumen",
           "como": "tarjeta de promociones activas."
+        },
+        {
+          "modulo": "panel-de-control",
+          "como": "tarjeta «Promociones: con y sin promoción» (función `panel_promociones()`): repite en SQL a qué productos aplica una promoción y cómo Agregar venta marca las líneas."
         }
       ],
       "cuidado": [
-        "Hoy ninguna pantalla crea cupones que no sean de devolución (los de iniciativa se crearían aquí; la regla de uso ya existe en la base de datos)."
+        "Hoy ninguna pantalla crea cupones que no sean de devolución (los de iniciativa se crearían aquí; la regla de uso ya existe en la base de datos).",
+        "Si cambias a qué productos aplica una promoción (productos, categoría, todo el catálogo, fidelidad) o cómo Agregar venta marca las líneas con la promoción (`promocion_id`; precio 0 en las unidades regaladas), revisa también la tarjeta de promociones del Panel de control (`panel_promociones()` en `schema.sql`): repite esas reglas en SQL."
       ],
       "grupo": "Vender",
       "corto": "Promociones",
@@ -351,8 +356,8 @@
     {
       "slug": "panel-de-control",
       "nombre": "Panel de control (Insights)",
-      "descripcion": "Cuadrícula de gráficas por módulo activo (Ventas, Inventario, CRM, Nómina) con filtros que se suman haciendo clic (período, día de la semana, producto, categoría, hora) y comparación automática contra el período anterior. Es análisis a fondo; el Resumen es la foto rápida.",
-      "estado": "Construido. El motor de anomalías se quitó (tres intentos fallidos; no reconstruir sin que Andrés lo pida). Las cifras las suman cinco funciones de la base de datos (panel_ventas, panel_ventas_por_hora, panel_resumen_ventas, panel_clientes, panel_nomina) — corridas a mano en las dos bases el 2026-12-23, con el código ya en main. El Panel no muestra utilidad neta (decidido por Andrés, 2026-12-23: esa se ve en Estado de P y G); la función panel_utilidad_neta quedó en las bases sin uso, para borrar con el próximo SQL.",
+      "descripcion": "Cuadrícula de gráficas por módulo activo (Ventas, Inventario, Promociones, CRM, Nómina) con filtros que se suman haciendo clic (período, día de la semana, producto, categoría, hora) y comparación automática contra el período anterior. Es análisis a fondo; el Resumen es la foto rápida.",
+      "estado": "Construido. El motor de anomalías se quitó (tres intentos fallidos; no reconstruir sin que Andrés lo pida). Las cifras las suman cinco funciones de la base de datos (panel_ventas, panel_ventas_por_hora, panel_resumen_ventas, panel_clientes, panel_nomina) — corridas a mano en las dos bases el 2026-12-23, con el código ya en main. La tarjeta «Promociones: con y sin promoción» (2026-12-23) usa una sexta, panel_promociones: su SQL (migraciones/2026-12-23-panel-promociones.sql, que también borra la función sin uso panel_utilidad_neta) está esperando que Andrés lo corra en las dos bases; el código está en una rama, no en main. El Panel no muestra utilidad neta (decidido por Andrés, 2026-12-23: esa se ve en Estado de P y G).",
       "rutas_prefijos": [
         "src/app/(app)/insights/"
       ],
@@ -377,13 +382,18 @@
         {
           "modulo": "inventario",
           "como": "categorías y productos con más ventas, margen por producto (`panel_ventas()` une las líneas de venta con `inventario_items` para el nombre y la categoría)."
+        },
+        {
+          "modulo": "promociones",
+          "como": "la tarjeta «Promociones: con y sin promoción» (función `panel_promociones()`, sobre `promociones`, `promocion_items`, `ventas`, `ventas_items` e `inventario_items`)."
         }
       ],
       "afecta_a": [],
       "cuidado": [
-        "Las cifras se suman en la base de datos con cinco funciones (`panel_ventas`, `panel_ventas_por_hora`, `panel_resumen_ventas`, `panel_clientes` y `panel_nomina`), al final de `schema.sql` y en `migraciones/2026-12-23-panel-cifras-en-sql.sql`. (Hay una sexta, `panel_utilidad_neta`, sin uso: pendiente de borrar con el próximo SQL; ver `pendientes.md`.) Si cambias una tabla o vista que leen (`ventas`, `ventas_items`, `inventario_items`, `vista_resumen_ventas`, `festivos`, `nomina_periodos`, `nomina_detalles`) o la regla de «venta anulada», revisa también esas funciones. Cambiar una función es cambiar `schema.sql`: se corre a mano en las dos bases y el código que depende de eso sube a `main` solo después. No volver a bajar filas a la pantalla para sumarlas: Supabase corta en 1.000 sin avisar.",
+        "Las cifras se suman en la base de datos con cinco funciones (`panel_ventas`, `panel_ventas_por_hora`, `panel_resumen_ventas`, `panel_clientes` y `panel_nomina`), al final de `schema.sql` y en `migraciones/2026-12-23-panel-cifras-en-sql.sql`. (Hay una sexta, `panel_promociones`, para la tarjeta de promociones, en `migraciones/2026-12-23-panel-promociones.sql`; ese mismo script borra `panel_utilidad_neta`, que ya no se usaba.) Si cambias una tabla o vista que leen (`ventas`, `ventas_items`, `inventario_items`, `vista_resumen_ventas`, `festivos`, `nomina_periodos`, `nomina_detalles`) o la regla de «venta anulada», revisa también esas funciones. Cambiar una función es cambiar `schema.sql`: se corre a mano en las dos bases y el código que depende de eso sube a `main` solo después. No volver a bajar filas a la pantalla para sumarlas: Supabase corta en 1.000 sin avisar.",
         "La página tiene dos caminos: sin ningún filtro lee las vistas de siempre y con algún filtro llama a `panel_ventas()`. El Panel NO muestra utilidad neta (decidido por Andrés, 2026-12-23: esa se ve en Estado de P y G): la tarjeta de arriba es «Total ventas» y «Rendimiento por mes/año» muestra ventas y margen (ventas − costo de lo vendido, sin gastos; leyenda «Margen»). Sin filtros salen de `vista_estado_resultados` (`ingresos_por_ventas` y `utilidad_bruta`) y con filtros de `panel_ventas()`. Ojo: sin filtros las ventas son `ventas.monto` (lo que el cliente pagó, descontado el cupón) y con filtros son la suma de las líneas (valor de los productos): difieren en ventas con cupón o notas débito. «Margen por producto» compara margen contra margen.",
         "Una nota débito sube `ventas.monto` pero no aparece desglosada por producto, día u hora.",
+        "La tarjeta de promociones (`seccion-promociones.tsx`, función `panel_promociones()`) decide a qué productos aplica cada promoción con las MISMAS reglas que `promocionesAplicables()` de Agregar venta (productos elegidos; si no hay, la categoría; si tampoco, todo el catálogo; en fidelidad, `item_regalo_id`) y cuenta TODO lo vendido de esos productos en los días de la promoción, no solo las líneas marcadas con `promocion_id` (en 2x1, «lleve X gratis» y fidelidad solo se marca la unidad regalada, que vale $0). Si cambia una de esas reglas, o cómo Agregar venta marca las líneas, hay que cambiar también la función. `GraficoBarrasAgrupadas` tiene dos opciones apagadas por defecto (`mostrarValores` y `acortarEtiquetas`) que solo usa esa tarjeta.",
         "Los selectores de período del Panel de los clientes (`insights/filtro-fecha.tsx`) y del panel interno `/admin/panel` (`admin/panel/filtro-periodo.tsx`) solo ofrecen Este mes, Mes anterior, Este año y Personalizado; la página y `lib/periodos.ts` siguen entendiendo `todo`, `7d`, `15d` y `30d` solo para enlaces viejos. Las barras con enlace de `graficos.tsx` llevan una zona de clic invisible (columna completa); si se agrega un gráfico nuevo con enlaces, tiene que llevarla también, o solo responderá el clic justo sobre las letras."
       ],
       "grupo": "Medir y decidir",
@@ -1002,7 +1012,7 @@
     "panel_resumen_ventas": "panel-de-control",
     "panel_clientes": "panel-de-control",
     "panel_nomina": "panel-de-control",
-    "panel_utilidad_neta": "panel-de-control"
+    "panel_promociones": "panel-de-control"
   },
   "codigo_por_modulo_nota": "Las rutas se asignan por el prefijo más largo que coincida (ver 'rutas_prefijos' de cada módulo, menos 'rutas_excluir').",
   "variables_de_entorno": {

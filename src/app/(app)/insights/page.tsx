@@ -20,6 +20,7 @@ import { FiltroFecha } from "./filtro-fecha";
 import { VariacionBadge } from "./variacion";
 import { SeccionCrmVentas } from "./seccion-crm-ventas";
 import { SeccionNomina } from "./seccion-nomina";
+import { SeccionPromociones } from "./seccion-promociones";
 import {
   DATOS_VENTAS_VACIOS,
   resumenDeVentas,
@@ -139,6 +140,8 @@ async function ContenidoInsights({
   const tieneInventario = modulosActivos.includes("inventario");
   const tieneCrmVentas = modulosActivos.includes("crm") && crmModo === "ventas";
   const tieneNomina = modulosActivos.includes("nomina");
+  // La gráfica de promociones necesita el módulo de Promociones y las ventas donde se aplican.
+  const tienePromociones = modulosActivos.includes("promociones") && tieneVentas;
   const sinModulosParaGraficas = !tieneVentas && !tieneInventario && !tieneCrmVentas && !tieneNomina;
 
   // El punto de venta elegido en la barra lateral se lee del perfil y de una cookie: no hay viaje
@@ -634,6 +637,18 @@ async function ContenidoInsights({
                 )}
               </div>
             </>
+          )}
+
+          {/* «Promociones: con y sin promoción»: sección aparte, con su propia consulta (si falla, solo
+              esta tarjeta avisa). Sigue el período y el punto de venta; no los filtros de día, hora,
+              producto ni categoría (por eso se les avisa a quienes los tengan puestos). */}
+          {tienePromociones && (
+            <SeccionPromociones
+              empresaId={empresaId}
+              rango={rango}
+              puntoVentaId={puntoVentaFiltro}
+              hayFiltrosQueNoAplican={Boolean(diaSemanaFiltro || productoFiltro || categoriaFiltro || horaFiltro)}
+            />
           )}
 
           {tieneCrmVentas && <SeccionCrmVentas empresaId={empresaId} rango={rango} />}

@@ -21,13 +21,14 @@
 
 **Se apoya en:** [CRM](../crm/README.md), [Devoluciones y garantías (con cupones)](../devoluciones-y-garantias/README.md), [Inventario](../inventario/README.md), [Puntos de venta y kiosko](../puntos-de-venta/README.md), [Ventas](../ventas/README.md).
 
-**Un cambio aquí puede afectar a:** [Resumen](../resumen/README.md), [Ventas](../ventas/README.md).
+**Un cambio aquí puede afectar a:** [Panel de control (Insights)](../panel-de-control/README.md), [Resumen](../resumen/README.md), [Ventas](../ventas/README.md).
 
 Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.md`](conexiones.md). El mapa de todo el producto está en [`mapa-de-impacto.md`](../../mapa-de-impacto.md).
 
 ## Cuidado antes de cambiar algo aquí
 
 - Hoy ninguna pantalla crea cupones que no sean de devolución (los de iniciativa se crearían aquí; la regla de uso ya existe en la base de datos).
+- Si cambias a qué productos aplica una promoción (productos, categoría, todo el catálogo, fidelidad) o cómo Agregar venta marca las líneas con la promoción (`promocion_id`; precio 0 en las unidades regaladas), revisa también la tarjeta de promociones del Panel de control (`panel_promociones()` en `schema.sql`): repite esas reglas en SQL.
 
 ## Pantallas, rutas y código
 

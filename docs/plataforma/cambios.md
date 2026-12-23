@@ -6,6 +6,7 @@ Cambios al código compartido por todos los módulos: base de datos (`schema.sql
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `f9e93b8` | Panel de control: sin utilidad neta — la tarjeta de arriba es «Total ventas» y «Rendimiento» muestra ventas y margen |
 | 2026-12-23 | `e52e8d7` | Panel de control: «Utilidad neta del período» es siempre la utilidad neta del período elegido (función SQL nueva panel_utilidad_neta) |
 | 2026-12-23 | `f9b50cf` | Panel de control: las cifras se suman en la base de datos (cinco funciones SQL) y la pantalla avisa si algo falla |
 | 2026-12-23 | `bad7163` | Inventario: el CSV de la lista trae columnas Sí/No (Producto, Servicio, Insumo, Receta) y el SKU |
@@ -65,6 +66,5 @@ Cambios al código compartido por todos los módulos: base de datos (`schema.sql
 | 2026-08-16 | `c50e684` | Importaciones: acepta comas como separador de miles en los números |
 | 2026-08-16 | `cc68c23` | Inventario: importar recetas en un segundo paso tras cargar productos |
 | 2026-08-15 | `7e5138e` | Dotación: vincular a un empleado real y registrar fecha de entrega |
-| 2026-08-14 | `83b1cc1` | Menú y cabecera con fondo navy, logo en blanco, activo en dorado |
 
-_Se muestran los 60 más recientes de 128. Para ver todos: `git log -- schema.sql migraciones/ vercel.json src/lib/ src/components/`._
+_Se muestran los 60 más recientes de 129. Para ver todos: `git log -- schema.sql migraciones/ vercel.json src/lib/ src/components/`._

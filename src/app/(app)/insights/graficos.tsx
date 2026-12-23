@@ -336,6 +336,9 @@ export type BarraAgrupada = {
   // Si viene, el grupo completo se puede hacer clic y navega ahí — mismo
   // patrón que Barra.enlace en GraficoBarras.
   enlace?: string;
+  // Si viene, se muestra al pasar el mouse por el grupo (por ejemplo, el nombre completo cuando la
+  // etiqueta de abajo se tuvo que acortar). Es el «title» de SVG: no cambia nada si no viene.
+  detalle?: string;
 };
 
 export function GraficoBarrasAgrupadas({
@@ -345,6 +348,8 @@ export function GraficoBarrasAgrupadas({
   colorA = "#1a1b33",
   colorB = "#9c6900",
   alto = 170,
+  mostrarValores = true,
+  acortarEtiquetas = false,
 }: {
   datos: BarraAgrupada[];
   leyendaA: string;
@@ -352,6 +357,13 @@ export function GraficoBarrasAgrupadas({
   colorA?: string;
   colorB?: string;
   alto?: number;
+  // false = sin el número sobre cada barra (para una gráfica con muchos grupos y valores largos, donde se pisarían;
+  // las cifras van en otro lado, por ejemplo en una lista debajo o en el texto que sale al pasar el mouse).
+  mostrarValores?: boolean;
+  // true = el nombre de abajo de cada grupo se acorta con «…» según el espacio REAL que tiene (si el nombre es
+  // largo y los grupos quedaron apretados, los nombres se pisarían). Se acorta aquí y no antes porque solo la
+  // gráfica sabe cuánto espacio le tocó a cada grupo.
+  acortarEtiquetas?: boolean;
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const [contenedorRef, anchoDisponible] = useAnchoContenedor();
@@ -398,6 +410,10 @@ export function GraficoBarrasAgrupadas({
   const grupoAncho = grupoDe(anchoBarra);
   const espacioGrupo = (interior - n * grupoAncho) / (n + 1);
   const ancho = interior + margen * 2;
+  // Cuántas letras (de 11 px, ~6 px cada una) caben bajo un grupo sin pisar al vecino.
+  const letrasPorGrupo = Math.max(4, Math.floor((grupoAncho + espacioGrupo - 6) / 6));
+  const textoEtiqueta = (e: string) =>
+    acortarEtiquetas && e.length > letrasPorGrupo ? e.slice(0, letrasPorGrupo - 1).trimEnd() + "…" : e;
   const maxAbs = Math.max(1, ...datos.map((d) => Math.max(d.valorA, d.valorB ?? 0)));
   const baseY = alto - 8;
   const escala = (alto - 8 - 28) / maxAbs;
@@ -434,6 +450,7 @@ export function GraficoBarrasAgrupadas({
                 onMouseLeave={() => setHover(null)}
                 className={d.enlace ? "cursor-pointer" : "cursor-default"}
               >
+                {d.detalle && <title>{d.detalle}</title>}
                 {d.enlace && (
                   <rect
                     x={xGrupo - espacioGrupo / 2}
@@ -452,7 +469,7 @@ export function GraficoBarrasAgrupadas({
                   fill={colorA}
                   opacity={hover === `${i}g` ? 1 : 0.85}
                 />
-                {hA > 0 && (
+                {mostrarValores && hA > 0 && (
                   <text x={xGrupo + anchoBarra / 2} y={yA - 4} textAnchor="middle" fontSize={9} fill="#52514e">
                     {d.textoA}
                   </text>
@@ -468,7 +485,7 @@ export function GraficoBarrasAgrupadas({
                       fill={colorB}
                       opacity={hover === `${i}g` ? 1 : 0.85}
                     />
-                    {hB > 0 && (
+                    {mostrarValores && hB > 0 && (
                       <text x={xB + anchoBarra / 2} y={yB - 4} textAnchor="middle" fontSize={9} fill="#52514e">
                         {d.textoB}
                       </text>
@@ -482,7 +499,7 @@ export function GraficoBarrasAgrupadas({
                   fontSize={11}
                   fill={d.enlace ? "#1a1b33" : "#898781"}
                 >
-                  {d.etiqueta}
+                  {textoEtiqueta(d.etiqueta)}
                 </text>
               </g>
             );

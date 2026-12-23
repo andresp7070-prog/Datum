@@ -5080,6 +5080,7 @@ end $$;
 -- nomina_detalles, que en una base nueva tienen que existir antes de crear las funciones.
 -- Script para correr a mano en las dos bases (con una consulta de comprobación al final):
 -- migraciones/2026-12-23-panel-cifras-en-sql.sql
+-- (La gráfica de promociones es una sexta función, panel_promociones(), al final de este archivo.)
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -5403,89 +5404,147 @@ revoke execute on function panel_nomina(uuid, date, date, date, date) from publi
 grant execute on function panel_nomina(uuid, date, date, date, date) to authenticated;
 
 -- ============================================================
--- panel_utilidad_neta() — SIN USO por ahora (agregada 2026-12-23)
+-- Panel de control: gráfica «Promociones: con y sin promoción» (agregada 2026-12-23)
 -- ============================================================
--- ⚠️ Ninguna pantalla la llama. Se agregó y se corrió en las dos bases el 2026-12-23 para que la tarjeta
--- «Utilidad neta del período» del Panel de control fuera siempre la utilidad neta; ese mismo día Andrés
--- decidió que el Panel de control NO muestra utilidad neta (la tarjeta pasó a «Total ventas»; la utilidad
--- neta se ve en Estado de P y G). Es una tercera copia de la cuenta de vista_estado_resultados y de
--- utilidad_neta_mes(). PENDIENTE: borrarla con el próximo SQL que se corra en las dos bases
--- (drop function if exists panel_utilidad_neta(uuid, date, date, uuid);) y quitar este bloque.
--- Qué hace: da, mes por mes y para un rango de días de Colombia (y un punto de venta opcional), ventas
--- - costo de lo vendido + otros ingresos - gastos. Corre con los permisos de quien la llama (la
--- seguridad por empresa aplica) y solo la llaman quienes iniciaron sesión.
--- Script que se corrió a mano en las dos bases: migraciones/2026-12-23-panel-utilidad-neta.sql
+-- Una fila por promoción: lo vendido de los productos de la promoción mientras estuvo vigente
+-- (ventas_con) contra lo vendido de esos mismos productos en el período anterior de la misma duración
+-- (ventas_sin). Las reglas completas están en el encabezado del script de la migración y en
+-- docs/modulos/panel-de-control/reglas.md. Corre con los permisos de quien la llama (la seguridad por
+-- empresa aplica) y solo la llaman quienes iniciaron sesión.
+-- Van al FINAL del archivo a propósito: usa hoy_colombia(), promociones, promocion_items, ventas,
+-- ventas_items e inventario_items, que en una base nueva tienen que existir antes de crearla.
+-- Script para correr a mano en las dos bases (con una consulta de comprobación al final; también borra
+-- panel_utilidad_neta(), que quedó sin uso): migraciones/2026-12-23-panel-promociones.sql
 -- ============================================================
 
-drop function if exists panel_utilidad_neta(uuid, date, date, uuid);
-create or replace function panel_utilidad_neta(
+drop function if exists panel_promociones(uuid, date, date, uuid, integer);
+create or replace function panel_promociones(
   p_empresa_id uuid,
   p_desde date default null,
   p_hasta date default null,
-  p_punto_venta_id uuid default null
+  p_punto_venta_id uuid default null,
+  p_limite integer default 12
 )
 returns table (
-  mes date,
-  ventas numeric,
-  costo numeric,
-  otros_ingresos numeric,
-  gastos numeric,
-  utilidad numeric
+  promocion_id uuid,
+  nombre text,
+  tipo_promocion text,
+  fecha_inicio date,
+  fecha_fin date,
+  dias integer,
+  vigente boolean,
+  antes_desde date,
+  antes_hasta date,
+  ventas_con numeric,
+  ventas_sin numeric,
+  hay_datos_antes boolean,
+  antes_con_promocion boolean
 )
 language sql stable
 as $$
-  with ventas_rango as (
-    -- Las ventas (no anuladas) del rango, con su mes en hora de Colombia.
-    select v.id, v.monto,
-           date_trunc('month', v.fecha at time zone 'America/Bogota')::date as mes
+  with usadas as materialized (
+    -- De las promociones DESACTIVADAS, las que alguna venta ya usó (una desactivada que se usó sí cuenta;
+    -- las activas no hace falta mirarlas). Una sola pasada, por el índice de promocion_id.
+    select distinct vi.promocion_id
+    from ventas_items vi
+    where vi.promocion_id in (
+      select p0.id from promociones p0 where p0.empresa_id = p_empresa_id and not p0.activo
+    )
+  ),
+  candidatas as materialized (
+    -- Las promociones que entran: ya empezaron, coinciden con el período del Panel, son del punto
+    -- elegido (o de todos), y están activas o ya se usaron en alguna venta. Las más recientes primero.
+    select
+      p.id, p.nombre, p.tipo_promocion, p.fecha_inicio, p.fecha_fin, p.punto_venta_id,
+      p.aplica_a_categoria, p.item_regalo_id,
+      exists (select 1 from promocion_items pi where pi.promocion_id = p.id) as tiene_productos,
+      least(p.fecha_fin, hoy_colombia()) as fin_ef
+    from promociones p
+    where p.empresa_id = p_empresa_id
+      and p.fecha_fin >= p.fecha_inicio
+      and p.fecha_inicio <= hoy_colombia()
+      and (p_desde is null or p.fecha_fin >= p_desde)
+      and (p_hasta is null or p.fecha_inicio <= p_hasta)
+      and (p_punto_venta_id is null or p.punto_venta_id is null or p.punto_venta_id = p_punto_venta_id)
+      and (p.activo or p.id in (select u.promocion_id from usadas u))
+    order by p.fecha_inicio desc, p.created_at desc, p.id
+    limit greatest(coalesce(p_limite, 12), 1)
+  ),
+  ventanas as (
+    -- Los días de la promoción (hasta hoy si sigue vigente) y el período anterior de la misma duración.
+    -- Si duró menos de una semana, el período anterior se corre una semana completa hacia atrás para que
+    -- caigan los mismos días de la semana.
+    select
+      c.*,
+      (c.fin_ef - c.fecha_inicio + 1) as dias,
+      (c.fecha_inicio - greatest(c.fin_ef - c.fecha_inicio + 1, 7)) as antes_desde,
+      (c.fecha_inicio - greatest(c.fin_ef - c.fecha_inicio + 1, 7) + (c.fin_ef - c.fecha_inicio)) as antes_hasta
+    from candidatas c
+  ),
+  primera as (
+    -- El primer día con una venta (no anulada) guardada de la empresa.
+    select (min(v.fecha) at time zone 'America/Bogota')::date as dia
     from ventas v
-    where v.empresa_id = p_empresa_id
-      and not v.anulada
-      and (p_punto_venta_id is null or v.punto_venta_id = p_punto_venta_id)
-      and (p_desde is null or v.fecha >= (p_desde::timestamp at time zone 'America/Bogota'))
-      and (p_hasta is null or v.fecha < ((p_hasta + 1)::timestamp at time zone 'America/Bogota'))
-  ),
-  ventas_por_mes as (
-    select mes, sum(monto) as ventas from ventas_rango group by mes
-  ),
-  costo_por_mes as (
-    -- Costo congelado en cada línea al vender (igual que la vista de Estado de P y G).
-    select r.mes, sum(vi.cantidad * coalesce(vi.costo_unitario, 0)) as costo
-    from ventas_rango r
-    join ventas_items vi on vi.venta_id = r.id
-    group by r.mes
-  ),
-  movimientos_por_mes as (
-    -- Otros ingresos y gastos del negocio (finanzas_movimientos), por el día en que ocurrieron.
-    select date_trunc('month', f.fecha::timestamp)::date as mes,
-           sum(case when f.tipo = 'ingreso' then f.monto else 0 end) as otros_ingresos,
-           sum(case when f.tipo = 'gasto' then f.monto else 0 end) as gastos
-    from finanzas_movimientos f
-    where f.empresa_id = p_empresa_id
-      and f.fecha is not null
-      and (p_punto_venta_id is null or f.punto_venta_id = p_punto_venta_id)
-      and (p_desde is null or f.fecha >= p_desde)
-      and (p_hasta is null or f.fecha <= p_hasta)
-    group by 1
-  ),
-  meses as (
-    select mes from ventas_por_mes
-    union
-    select mes from movimientos_por_mes
+    where v.empresa_id = p_empresa_id and not v.anulada
   )
-  select m.mes,
-         coalesce(vm.ventas, 0),
-         coalesce(cm.costo, 0),
-         coalesce(mv.otros_ingresos, 0),
-         coalesce(mv.gastos, 0),
-         coalesce(vm.ventas, 0) - coalesce(cm.costo, 0) + coalesce(mv.otros_ingresos, 0) - coalesce(mv.gastos, 0)
-  from meses m
-  left join ventas_por_mes vm on vm.mes = m.mes
-  left join costo_por_mes cm on cm.mes = m.mes
-  left join movimientos_por_mes mv on mv.mes = m.mes
-  order by m.mes;
+  select
+    w.id,
+    w.nombre,
+    w.tipo_promocion,
+    w.fecha_inicio,
+    w.fecha_fin,
+    w.dias,
+    (w.fecha_fin >= hoy_colombia()) as vigente,
+    w.antes_desde,
+    w.antes_hasta,
+    coalesce(s.ventas_con, 0),
+    coalesce(s.ventas_sin, 0),
+    coalesce((select pr.dia from primera pr) <= w.antes_desde, false),
+    coalesce(s.antes_con_promocion, false)
+  from ventanas w
+  left join lateral (
+    select
+      sum(l.cantidad * l.precio_unitario)
+        filter (where l.dia between w.fecha_inicio and w.fin_ef) as ventas_con,
+      sum(l.cantidad * l.precio_unitario)
+        filter (where l.dia between w.antes_desde and w.antes_hasta) as ventas_sin,
+      bool_or(l.promocion_id is not null)
+        filter (where l.dia between w.antes_desde and w.antes_hasta) as antes_con_promocion
+    from (
+      -- Un solo recorrido por las ventas desde el inicio del período anterior hasta el final de la
+      -- promoción; los filtros de arriba separan cada período.
+      select x.dia, vi.item_id, vi.cantidad, vi.precio_unitario, vi.promocion_id
+      from ventas v
+      cross join lateral (select (v.fecha at time zone 'America/Bogota')::date as dia) x
+      cross join lateral (
+        -- «offset 0» obliga a buscar las líneas de CADA venta por su índice; sin él, la base de datos
+        -- recorría todas las líneas de venta de la empresa por cada promoción (10 veces más lento).
+        select v2.item_id, v2.cantidad, v2.precio_unitario, v2.promocion_id
+        from ventas_items v2
+        where v2.venta_id = v.id
+        offset 0
+      ) vi
+      where v.empresa_id = p_empresa_id
+        and not v.anulada
+        and v.fecha >= (w.antes_desde::timestamp at time zone 'America/Bogota')
+        and v.fecha <  ((w.fin_ef + 1)::timestamp at time zone 'America/Bogota')
+        and (p_punto_venta_id is null or v.punto_venta_id = p_punto_venta_id)
+        and (w.punto_venta_id is null or v.punto_venta_id = w.punto_venta_id)
+    ) l
+    where case
+        when w.tipo_promocion = 'fidelidad' then l.item_id = w.item_regalo_id
+        when w.tiene_productos then exists (
+          select 1 from promocion_items pi where pi.promocion_id = w.id and pi.item_id = l.item_id
+        )
+        when w.aplica_a_categoria is not null then
+          (select i.categoria from inventario_items i where i.id = l.item_id) = w.aplica_a_categoria
+        -- Todo el catálogo: toda línea con un producto del catálogo (las de texto libre no cuentan).
+        else l.item_id is not null
+      end
+  ) s on true
+  order by w.fecha_inicio desc, w.nombre, w.id;
 $$;
 
 -- Solo para quien inició sesión (igual que las tablas, que ya exigen sesión).
-revoke execute on function panel_utilidad_neta(uuid, date, date, uuid) from public, anon;
-grant execute on function panel_utilidad_neta(uuid, date, date, uuid) to authenticated;
+revoke execute on function panel_promociones(uuid, date, date, uuid, integer) from public, anon;
+grant execute on function panel_promociones(uuid, date, date, uuid, integer) to authenticated;

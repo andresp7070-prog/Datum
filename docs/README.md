@@ -91,7 +91,7 @@ _Si tu visor no dibuja el diagrama, las tablas de abajo dicen lo mismo._
 |---|---|---:|
 | [Resumen](modulos/resumen/README.md) | La primera pantalla: una foto del negocio de hoy (ventas, utilidad, deudas, inventario y promociones). | 0 |
 | [Estado de pérdidas y ganancias (P y G)](modulos/pyg/README.md) | Cuánto se ganó: ingresos − costos − gastos, con deudas y proyecciones. | 0 |
-| [Panel de control (Insights)](modulos/panel-de-control/README.md) | Gráficas por módulo, con filtros que se suman haciendo clic y comparación con el período anterior. | 4 |
+| [Panel de control (Insights)](modulos/panel-de-control/README.md) | Gráficas por módulo, con filtros que se suman haciendo clic y comparación con el período anterior. | 6 |
 
 **Vender**
 
@@ -100,7 +100,7 @@ _Si tu visor no dibuja el diagrama, las tablas de abajo dicen lo mismo._
 | [Ventas](modulos/ventas/README.md) | Registrar una venta en una sola pantalla, ver el historial, descargarlo y proyectar. | 0 |
 | [CRM](modulos/crm/README.md) | Clientes, su ficha con perfil de compra y calificación, y (solo en modo leads) el embudo de etapas. | 1 |
 | [Inventario](modulos/inventario/README.md) | Productos y servicios, stock con lotes, recetas, proveedores y proyecciones. | 3 |
-| [Promociones y descuentos](modulos/promociones/README.md) | Campañas de descuento, 2x1 y «lleve X gratis», su desempeño y los cupones de los clientes. | 0 |
+| [Promociones y descuentos](modulos/promociones/README.md) | Campañas de descuento, 2x1 y «lleve X gratis», su desempeño y los cupones de los clientes. | 1 |
 | [Devoluciones y garantías (con cupones)](modulos/devoluciones-y-garantias/README.md) | Devolver o reclamar una garantía en un solo paso (reembolso, cambio o cupón), con nota crédito automática. | 2 |
 | [Apartados](modulos/apartados/README.md) | A la medida de Manantial: el cliente abona, se separa la prenda y tiene 30 días para completar el pago. | 0 |
 | [Puntos de venta y kiosko](modulos/puntos-de-venta/README.md) | Varios locales por empresa, el selector de punto y el kiosko de autopedido. | 1 |

@@ -74,6 +74,7 @@ flowchart LR
     nomina --> inventario
     nomina --> panel_de_control
     nomina --> pyg
+    promociones --> panel_de_control
     promociones --> resumen
     promociones <--> ventas
     puntos_de_venta --> apartados
@@ -102,7 +103,7 @@ _Solo se dibujan las conexiones escritas a mano, para que el diagrama se pueda l
 | **Inventario** | ● | ● | ○ |  | ● |  | ● | ● | ● | ● |  |  | ○ |  |  |  | ● | ○ |
 | **P y G** | ● | ○ |  |  |  |  |  | ● |  |  |  |  |  |  |  |  |  |  |
 | **Nómina** |  |  |  | ● | ● |  |  | ● |  |  |  |  |  |  |  |  |  |  |
-| **Promociones** | ● | ● |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| **Promociones** | ● | ● |  |  |  |  |  | ● |  |  |  |  |  |  |  |  |  |  |
 | **Panel de control** |  |  |  |  |  |  |  |  |  |  |  |  | ○ |  |  |  |  |  |
 | **Devoluciones y garantías** |  | ● | ● |  | ● |  | ● |  |  |  | ● |  |  |  |  |  |  |  |
 | **Apartados** |  | ● | ○ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
@@ -145,7 +146,7 @@ Revisa también: [Inventario](modulos/inventario/README.md), [Panel de control (
 
 ### Promociones y descuentos
 
-Revisa también: [Resumen](modulos/resumen/README.md), [Ventas](modulos/ventas/README.md).
+Revisa también: [Panel de control (Insights)](modulos/panel-de-control/README.md), [Resumen](modulos/resumen/README.md), [Ventas](modulos/ventas/README.md).
 
 ### Panel de control (Insights)
 

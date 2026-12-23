@@ -24,7 +24,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
   - las ventas importadas se ligan por nombre a los productos del catálogo (si no coinciden se guardan con el nombre escrito a mano); la carga de inventario crea los productos que falten y conecta las recetas.
   - _En el código:_ `inventario_items` (lee) en `inventario/importar/importar-todo.tsx`, `ventas/importar/page.tsx`; importa `inventario/inventario-tabs.tsx`, `lib/ejemplos-negocio.ts`, `lib/unidades.ts`.
 - **[Panel de control (Insights)](../panel-de-control/README.md)**
-  - categorías y productos con más ventas, margen por producto.
+  - categorías y productos con más ventas, margen por producto (`panel_ventas()` une las líneas de venta con `inventario_items` para el nombre y la categoría).
   - _En el código:_ `inventario_items` (lee) en `insights/page.tsx`.
 - **[Promociones y descuentos](../promociones/README.md)**
   - las promociones aplican a productos o categorías del catálogo.

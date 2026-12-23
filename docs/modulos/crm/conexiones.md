@@ -16,8 +16,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
   - _En el código:_ `crm_contactos` (lee) en `lib/nota-credito-devolucion.ts`.
 - **[Panel de control (Insights)](../panel-de-control/README.md)**
   - la sección de CRM (clientes nuevos vs. recurrentes, promedio por cliente) lee `vista_perfil_cliente` y las ventas por cliente.
-  - clientes nuevos vs. recurrentes (`vista_perfil_cliente`).
-  - _En el código:_ `vista_perfil_cliente` (lee) en `insights/seccion-crm-ventas.tsx`.
+  - clientes, unidades y gasto, y clientes nuevos vs. recurrentes (función `panel_clientes()`, sobre `ventas` y `vista_resumen_ventas`).
 - **[Promociones y descuentos](../promociones/README.md)**
   - las promociones de fidelidad cuentan las compras de cada cliente.
   - _En el código:_ `crm_contactos` (lee) en `promociones/page.tsx`.
@@ -72,7 +71,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 | `marcar_etapa_cierre` | función | — |
 | `mover_etapa_crm` | función | — |
 | `vista_calificacion_clientes` | vista | — |
-| `vista_perfil_cliente` | vista | Panel de control (Insights) |
+| `vista_perfil_cliente` | vista | — |
 
 ### Que este módulo usa y son de otros
 

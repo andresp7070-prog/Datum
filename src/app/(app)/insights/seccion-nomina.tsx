@@ -3,7 +3,6 @@ import { GraficoBarras, GraficoBarrasHorizontal, type Barra } from "./graficos";
 import { VariacionBadge } from "./variacion";
 import { primeraMayuscula } from "@/lib/texto";
 import type { RangoFechas } from "@/lib/periodos";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
 function formatoMonedaCorta(valor: number) {
   return valor.toLocaleString("es-CO", {
@@ -20,45 +19,16 @@ function etiquetaMesCorta(mes: string) {
   );
 }
 
-function aBarras(mapa: Map<string, number>): Barra[] {
-  return Array.from(mapa.entries())
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([mes, valor]) => ({
-      etiqueta: etiquetaMesCorta(mes),
-      valor,
-      textoValor: formatoMonedaCorta(valor),
-    }));
-}
-
-// Totales de un período (sin desglose) — se usa solo para la comparativa
-// contra el período anterior, ver calcularResumenNomina() para el desglose
-// completo por mes/tipo que sí necesita el período actual.
-async function calcularTotalesNomina(supabase: SupabaseClient, empresaId: string, desde: string, hasta: string) {
-  const { data: periodosData } = await supabase
-    .from("nomina_periodos")
-    .select("id")
-    .eq("empresa_id", empresaId)
-    .eq("estado", "pagado")
-    .gte("fecha_pago", desde)
-    .lte("fecha_pago", hasta);
-  const ids = (periodosData ?? []).map((p) => p.id as string);
-  if (ids.length === 0) return { sueldos: 0, aportes: 0, prestaciones: 0 };
-
-  const { data: detallesData } = await supabase
-    .from("nomina_detalles")
-    .select("neto_pagado, total_aportes_patronales, provision_cesantias, provision_intereses_cesantias, provision_prima")
-    .in("periodo_id", ids);
-
-  let sueldos = 0;
-  let aportes = 0;
-  let prestaciones = 0;
-  for (const d of detallesData ?? []) {
-    sueldos += Number(d.neto_pagado);
-    aportes += Number(d.total_aportes_patronales);
-    prestaciones += Number(d.provision_cesantias) + Number(d.provision_intereses_cesantias) + Number(d.provision_prima);
-  }
-  return { sueldos, aportes, prestaciones };
-}
+// Lo que devuelve panel_nomina() (ver migraciones/2026-12-23-panel-cifras-en-sql.sql). Los sueldos,
+// aportes y prestaciones se suman en la base de datos: antes la pantalla bajaba todos los detalles de
+// nómina (uno por empleado y por período) y Supabase corta en 1.000 filas sin avisar, así que con
+// unos 40 empleados y más de dos años de nóminas las cifras salían cortadas.
+type PanelNomina = {
+  por_mes: { mes: string; sueldos: number; aportes: number; prestaciones: number }[];
+  tipos: { pension: number; arl: number; caja: number; salud: number; icbf_sena: number };
+  actual: { sueldos: number; aportes: number; prestaciones: number };
+  anterior: { sueldos: number; aportes: number; prestaciones: number };
+};
 
 export async function SeccionNomina({
   empresaId,
@@ -70,81 +40,74 @@ export async function SeccionNomina({
   const supabase = await createClient();
   const hayComparacion = Boolean(rango);
 
-  const { count: empleadosActivos } = await supabase
-    .from("empleados")
-    .select("id", { count: "exact", head: true })
-    .eq("empresa_id", empresaId)
-    .eq("activo", true);
-
   // Criterio de caja: un período 'borrador' no es gasto real todavía — solo
   // cuentan los períodos ya marcados 'pagado' (mismo criterio que
-  // marcar_nomina_pagada(), ver CLAUDE.md sección Nómina).
-  let periodosQuery = supabase
-    .from("nomina_periodos")
-    .select("id, fecha_pago")
-    .eq("empresa_id", empresaId)
-    .eq("estado", "pagado");
-  if (rango) {
-    periodosQuery = periodosQuery.gte("fecha_pago", rango.desde).lte("fecha_pago", rango.hasta);
-  }
-  const { data: periodosData } = await periodosQuery;
-  const periodos = periodosData ?? [];
-  const mesPorPeriodo = new Map(periodos.map((p) => [p.id, p.fecha_pago.slice(0, 7)]));
-  const idsPeriodos = periodos.map((p) => p.id);
-
-  const [{ data: detallesData }, totalesAnteriores] = await Promise.all([
-    idsPeriodos.length > 0
-      ? supabase
-          .from("nomina_detalles")
-          .select(
-            "periodo_id, neto_pagado, total_aportes_patronales, aporte_pension_patronal, aporte_arl, aporte_caja_compensacion, aporte_salud_patronal, aporte_icbf, aporte_sena, provision_cesantias, provision_intereses_cesantias, provision_prima",
-          )
-          .in("periodo_id", idsPeriodos)
-      : Promise.resolve({ data: [] }),
-    rango ? calcularTotalesNomina(supabase, empresaId, rango.desdeAnterior, rango.hastaAnterior) : Promise.resolve(null),
+  // marcar_nomina_pagada(), ver CLAUDE.md sección Nómina). Eso lo resuelve panel_nomina().
+  const [{ count: empleadosActivos }, { data, error }] = await Promise.all([
+    supabase
+      .from("empleados")
+      .select("id", { count: "exact", head: true })
+      .eq("empresa_id", empresaId)
+      .eq("activo", true),
+    supabase.rpc("panel_nomina", {
+      p_empresa_id: empresaId,
+      p_desde: rango?.desde ?? null,
+      p_hasta: rango?.hasta ?? null,
+      p_desde_anterior: rango?.desdeAnterior ?? null,
+      p_hasta_anterior: rango?.hastaAnterior ?? null,
+    }),
   ]);
-  const detalles = detallesData ?? [];
 
-  const sueldosPorMes = new Map<string, number>();
-  const aportesPorMes = new Map<string, number>();
-  const prestacionesPorMes = new Map<string, number>();
-  let pension = 0;
-  let arl = 0;
-  let caja = 0;
-  let salud = 0;
-  let icbfSena = 0;
-  let sueldosTotal = 0;
-  let aportesTotal = 0;
-  let prestacionesTotal = 0;
+  const nomina = (error || !data ? null : data) as PanelNomina | null;
+  const errorNomina = error ? error.message : !data ? "la base de datos no devolvió nada" : null;
 
-  for (const d of detalles) {
-    const mes = mesPorPeriodo.get(d.periodo_id) ?? "otro";
-    const prestacionesDetalle =
-      Number(d.provision_cesantias) + Number(d.provision_intereses_cesantias) + Number(d.provision_prima);
-    sueldosPorMes.set(mes, (sueldosPorMes.get(mes) ?? 0) + Number(d.neto_pagado));
-    aportesPorMes.set(mes, (aportesPorMes.get(mes) ?? 0) + Number(d.total_aportes_patronales));
-    prestacionesPorMes.set(mes, (prestacionesPorMes.get(mes) ?? 0) + prestacionesDetalle);
-    pension += Number(d.aporte_pension_patronal);
-    arl += Number(d.aporte_arl);
-    caja += Number(d.aporte_caja_compensacion);
-    salud += Number(d.aporte_salud_patronal);
-    icbfSena += Number(d.aporte_icbf) + Number(d.aporte_sena);
-    sueldosTotal += Number(d.neto_pagado);
-    aportesTotal += Number(d.total_aportes_patronales);
-    prestacionesTotal += prestacionesDetalle;
-  }
+  const aBarras = (campo: "sueldos" | "aportes" | "prestaciones"): Barra[] =>
+    (nomina?.por_mes ?? []).map((m) => ({
+      etiqueta: etiquetaMesCorta(m.mes),
+      valor: Number(m[campo]),
+      textoValor: formatoMonedaCorta(Number(m[campo])),
+    }));
 
-  const barrasSueldos = aBarras(sueldosPorMes);
-  const barrasAportes = aBarras(aportesPorMes);
-  const barrasPrestaciones = aBarras(prestacionesPorMes);
+  const barrasSueldos = aBarras("sueldos");
+  const barrasAportes = aBarras("aportes");
+  const barrasPrestaciones = aBarras("prestaciones");
 
-  const barrasAportesPorTipo: Barra[] = [
-    { etiqueta: "Pensión", valor: pension, textoValor: formatoMonedaCorta(pension) },
-    { etiqueta: "ARL", valor: arl, textoValor: formatoMonedaCorta(arl) },
-    { etiqueta: "Caja de compensación", valor: caja, textoValor: formatoMonedaCorta(caja) },
-    { etiqueta: "Salud", valor: salud, textoValor: formatoMonedaCorta(salud) },
-    { etiqueta: "ICBF + SENA", valor: icbfSena, textoValor: formatoMonedaCorta(icbfSena) },
-  ].filter((b) => b.valor > 0);
+  const tipos = nomina?.tipos;
+  const barrasAportesPorTipo: Barra[] = tipos
+    ? [
+        { etiqueta: "Pensión", valor: Number(tipos.pension), textoValor: formatoMonedaCorta(Number(tipos.pension)) },
+        { etiqueta: "ARL", valor: Number(tipos.arl), textoValor: formatoMonedaCorta(Number(tipos.arl)) },
+        {
+          etiqueta: "Caja de compensación",
+          valor: Number(tipos.caja),
+          textoValor: formatoMonedaCorta(Number(tipos.caja)),
+        },
+        { etiqueta: "Salud", valor: Number(tipos.salud), textoValor: formatoMonedaCorta(Number(tipos.salud)) },
+        {
+          etiqueta: "ICBF + SENA",
+          valor: Number(tipos.icbf_sena),
+          textoValor: formatoMonedaCorta(Number(tipos.icbf_sena)),
+        },
+      ].filter((b) => b.valor > 0)
+    : [];
+
+  const sueldosTotal = Number(nomina?.actual.sueldos ?? 0);
+  const aportesTotal = Number(nomina?.actual.aportes ?? 0);
+  const prestacionesTotal = Number(nomina?.actual.prestaciones ?? 0);
+  const totalesAnteriores = nomina
+    ? {
+        sueldos: Number(nomina.anterior.sueldos),
+        aportes: Number(nomina.anterior.aportes),
+        prestaciones: Number(nomina.anterior.prestaciones),
+      }
+    : null;
+
+  const sinNominas = (
+    <p className="text-sm text-gray-400">Aún no hay nóminas pagadas.</p>
+  );
+  const falloNomina = (
+    <p className="text-sm font-medium text-red-700">No se pudo calcular: {errorNomina}</p>
+  );
 
   return (
     <>
@@ -162,11 +125,7 @@ export async function SeccionNomina({
             <VariacionBadge actual={sueldosTotal} anterior={totalesAnteriores.sueldos} />
           )}
         </div>
-        {barrasSueldos.length === 0 ? (
-          <p className="text-sm text-gray-400">Aún no hay nóminas pagadas.</p>
-        ) : (
-          <GraficoBarras datos={barrasSueldos} />
-        )}
+        {errorNomina ? falloNomina : barrasSueldos.length === 0 ? sinNominas : <GraficoBarras datos={barrasSueldos} />}
       </div>
 
       <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-2">
@@ -176,11 +135,7 @@ export async function SeccionNomina({
             <VariacionBadge actual={aportesTotal} anterior={totalesAnteriores.aportes} />
           )}
         </div>
-        {barrasAportes.length === 0 ? (
-          <p className="text-sm text-gray-400">Aún no hay nóminas pagadas.</p>
-        ) : (
-          <GraficoBarras datos={barrasAportes} />
-        )}
+        {errorNomina ? falloNomina : barrasAportes.length === 0 ? sinNominas : <GraficoBarras datos={barrasAportes} />}
       </div>
 
       <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-2">
@@ -190,8 +145,10 @@ export async function SeccionNomina({
             <VariacionBadge actual={aportesTotal} anterior={totalesAnteriores.aportes} />
           )}
         </div>
-        {barrasAportesPorTipo.length === 0 ? (
-          <p className="text-sm text-gray-400">Aún no hay nóminas pagadas.</p>
+        {errorNomina ? (
+          falloNomina
+        ) : barrasAportesPorTipo.length === 0 ? (
+          sinNominas
         ) : (
           <GraficoBarrasHorizontal datos={barrasAportesPorTipo} />
         )}
@@ -206,8 +163,10 @@ export async function SeccionNomina({
             <VariacionBadge actual={prestacionesTotal} anterior={totalesAnteriores.prestaciones} />
           )}
         </div>
-        {barrasPrestaciones.length === 0 ? (
-          <p className="text-sm text-gray-400">Aún no hay nóminas pagadas.</p>
+        {errorNomina ? (
+          falloNomina
+        ) : barrasPrestaciones.length === 0 ? (
+          sinNominas
         ) : (
           <GraficoBarras datos={barrasPrestaciones} />
         )}

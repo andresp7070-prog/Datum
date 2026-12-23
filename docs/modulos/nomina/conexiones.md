@@ -12,8 +12,8 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
   - _En el código:_ `empleados` (lee) en `inventario/[id]/page.tsx`.
 - **[Panel de control (Insights)](../panel-de-control/README.md)**
   - sección de nómina (gasto en sueldos, aportes, prestaciones).
-  - gasto en sueldos, aportes y prestaciones de los períodos pagados.
-  - _En el código:_ `empleados` (lee) en `insights/seccion-nomina.tsx`; `nomina_detalles` (lee) en `insights/seccion-nomina.tsx`; `nomina_periodos` (lee) en `insights/seccion-nomina.tsx`.
+  - gasto en sueldos, aportes y prestaciones de los períodos pagados (función `panel_nomina()`, sobre `nomina_detalles` y `nomina_periodos`).
+  - _En el código:_ `empleados` (lee) en `insights/seccion-nomina.tsx`.
 - **[Estado de pérdidas y ganancias (P y G)](../pyg/README.md)**
   - al marcar un período de nómina como pagado se crean gastos de nómina, aportes patronales y prestaciones sociales.
   - marcar un período como pagado crea los gastos reales (nómina, aportes patronales, prestaciones sociales).
@@ -36,9 +36,9 @@ _Ninguno detectado ni declarado._
 | `finalizar_contrato_empleado` | función | — |
 | `generar_nomina` | función | — |
 | `marcar_nomina_pagada` | función | — |
-| `nomina_detalles` | tabla | Panel de control (Insights) |
+| `nomina_detalles` | tabla | — |
 | `nomina_parametros_legales` | tabla | — |
-| `nomina_periodos` | tabla | Panel de control (Insights) |
+| `nomina_periodos` | tabla | — |
 | `nomina_vacaciones` | tabla | — |
 | `vista_vacaciones_empleado` | vista | — |
 
@@ -56,3 +56,4 @@ _Ninguno detectado ni declarado._
 
 - Las prestaciones (cesantías, intereses, prima) se reconocen por causación, no por caja — única excepción a la regla de caja del P y G.
 - `generar_nomina()` falla con un mensaje claro si falta la fila del año en `nomina_parametros_legales`.
+- Si cambia la forma de `nomina_detalles` o `nomina_periodos` (columnas de sueldo, aportes, prestaciones o el estado `pagado`), revisar también `panel_nomina()` (las cifras de Nómina del Panel de control), que las suma en la base de datos.

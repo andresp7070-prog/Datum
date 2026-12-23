@@ -2,7 +2,7 @@
 
 > La primera pantalla al entrar: una foto rápida del negocio HOY — ventas de hoy y del mes (con la comparación contra el promedio de los días anteriores), utilidad neta del mes, deudas por vencer, inventario por agotarse y promociones activas. Cada tarjeta solo aparece si la empresa tiene ese módulo activo.
 
-**Estado:** Construido. Las cifras de ventas y la utilidad del mes las suman dos funciones de la base de datos (resumen_ventas, utilidad_neta_mes) — pendiente de correr el SQL en las dos bases (ver pendientes de plataforma).
+**Estado:** Construido. Las cifras de ventas y la utilidad del mes las suman dos funciones de la base de datos (resumen_ventas, utilidad_neta_mes), corridas en las dos bases el 2026-12-22.
 
 **Grupo:** Medir y decidir
 

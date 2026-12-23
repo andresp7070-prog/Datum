@@ -33,8 +33,8 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
   - _En el código:_ `ventas` (lee) en `inventario/[id]/page.tsx`; `ventas_items` (lee) en `inventario/[id]/page.tsx`; `vista_velocidad_ventas` (lee) en `inventario/page.tsx`, `inventario/proyecciones/page.tsx`.
 - **[Panel de control (Insights)](../panel-de-control/README.md)**
   - casi todas las gráficas salen de ventas y sus líneas.
-  - vistas de ventas por día, resumen de ventas y utilidad por producto y categoría.
-  - _En el código:_ `ventas` (lee) en `insights/page.tsx`; `ventas_items` (lee) en `insights/page.tsx`; `vista_resumen_ventas` (lee) en `insights/page.tsx`, `insights/seccion-crm-ventas.tsx`; `vista_ventas_por_dia` (lee) en `insights/page.tsx`.
+  - vistas de ventas por día, resumen de ventas y utilidad por producto y categoría (sin filtros), y las funciones `panel_ventas()` (con filtros), `panel_ventas_por_hora()` y `panel_resumen_ventas()`, que suman `ventas`, `ventas_items` y `vista_resumen_ventas` en la base de datos.
+  - _En el código:_ `vista_ventas_por_dia` (lee) en `insights/datos-panel.ts`.
 - **[Promociones y descuentos](../promociones/README.md)**
   - el desempeño se calcula con `ventas_items.promocion_id` y `descuento_aplicado`.
   - _En el código:_ `ventas` (lee) en `promociones/page.tsx`.
@@ -94,9 +94,9 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 | `incrementar_monto_venta` | función | — |
 | `registrar_venta` | función | Puntos de venta y kiosko |
 | `total_vendido_periodo` | función | — |
-| `ventas` | tabla | Administrador (panel de Andrés), CRM, Devoluciones y garantías (con cupones), Estado de pérdidas y ganancias (P y G), Facturación electrónica (Factus), Inventario, Panel de control (Insights), Promociones y descuentos |
-| `ventas_items` | tabla | Devoluciones y garantías (con cupones), Estado de pérdidas y ganancias (P y G), Inventario, Panel de control (Insights) |
-| `vista_resumen_ventas` | vista | CRM, Panel de control (Insights) |
+| `ventas` | tabla | Administrador (panel de Andrés), CRM, Devoluciones y garantías (con cupones), Estado de pérdidas y ganancias (P y G), Facturación electrónica (Factus), Inventario, Promociones y descuentos |
+| `ventas_items` | tabla | Devoluciones y garantías (con cupones), Estado de pérdidas y ganancias (P y G), Inventario |
+| `vista_resumen_ventas` | vista | CRM |
 | `vista_velocidad_ventas` | vista | Inventario, Resumen |
 | `vista_ventas_por_dia` | vista | Panel de control (Insights) |
 
@@ -132,6 +132,6 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 ## Cuidado antes de cambiar algo aquí
 
 - `registrar_venta()` es UNA operación: nunca reemplazarla por varias llamadas desde la pantalla (si algo falla, no debe quedar información a medias).
-- Si cambia la forma de `ventas` o `ventas_items`, revisar las 13 vistas, el importador histórico, apartados (crea ventas al resolverse) y la factura electrónica (recalcula los ítems con el mismo IVA).
+- Si cambia la forma de `ventas` o `ventas_items`, revisar las 13 vistas, las funciones que suman en la base de datos (`resumen_ventas()`, `utilidad_neta_mes()`, `total_vendido_periodo()` y las cinco `panel_*` del Panel de control), el importador histórico, apartados (crea ventas al resolverse) y la factura electrónica (recalcula los ítems con el mismo IVA).
 - Toda consulta que pueda traer más de 1.000 filas debe paginarse o sumarse en SQL (ver plataforma/base-de-datos-y-seguridad).
-- La regla «una venta anulada no cuenta en las cifras» vive en varios lugares que se cambian juntos: la tarjeta «Vendido hoy» (consulta liviana de `/ventas/page.tsx`), la función `total_vendido_periodo()` (tarjeta «Vendido en el período») y `resumen_ventas()` / `utilidad_neta_mes()` (Resumen).
+- La regla «una venta anulada no cuenta en las cifras» vive en varios lugares que se cambian juntos: la tarjeta «Vendido hoy» (consulta liviana de `/ventas/page.tsx`), la función `total_vendido_periodo()` (tarjeta «Vendido en el período»), `resumen_ventas()` / `utilidad_neta_mes()` (Resumen) y `panel_ventas()`, `panel_ventas_por_hora()` y `panel_clientes()` (Panel de control; `panel_resumen_ventas()` la hereda de `vista_resumen_ventas`).

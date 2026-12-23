@@ -2,7 +2,7 @@
 
 > Cuadrícula de gráficas por módulo activo (Ventas, Inventario, CRM, Nómina) con filtros que se suman haciendo clic (período, día de la semana, producto, categoría, hora) y comparación automática contra el período anterior. Es análisis a fondo; el Resumen es la foto rápida.
 
-**Estado:** Construido. El motor de anomalías se quitó (tres intentos fallidos; no reconstruir sin que Andrés lo pida).
+**Estado:** Construido. El motor de anomalías se quitó (tres intentos fallidos; no reconstruir sin que Andrés lo pida). Las cifras las suman cinco funciones de la base de datos (panel_ventas, panel_ventas_por_hora, panel_resumen_ventas, panel_clientes, panel_nomina) — el código nuevo sube a main solo después de correr el SQL en las dos bases (ver pendientes del módulo).
 
 **Grupo:** Medir y decidir
 
@@ -27,7 +27,8 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 ## Cuidado antes de cambiar algo aquí
 
-- Con cualquier filtro activo recalcula todo desde `ventas_items` en crudo (sin pasar por las vistas) y esa lectura se corta a 1.000 filas — pendiente de pasar a SQL (ver plataforma/pendientes).
+- Las cifras se suman en la base de datos con cinco funciones (`panel_ventas`, `panel_ventas_por_hora`, `panel_resumen_ventas`, `panel_clientes`, `panel_nomina`), al final de `schema.sql` y en `migraciones/2026-12-23-panel-cifras-en-sql.sql`. Si cambias una tabla o vista que leen (`ventas`, `ventas_items`, `inventario_items`, `vista_resumen_ventas`, `festivos`, `nomina_periodos`, `nomina_detalles`) o la regla de «venta anulada», revisa también esas funciones. Cambiar una función es cambiar `schema.sql`: se corre a mano en las dos bases y el código que depende de eso sube a `main` solo después. No volver a bajar filas a la pantalla para sumarlas: Supabase corta en 1.000 sin avisar.
+- La página tiene dos caminos con significados distintos: sin ningún filtro lee las vistas de siempre y con algún filtro llama a `panel_ventas()`. Por eso «Utilidad neta del período» es la utilidad neta con gastos sin filtros, pero el margen bruto (sin gastos) con filtros — pendiente de decidir con Andrés (ver `pendientes.md`).
 - Una nota débito sube `ventas.monto` pero no aparece desglosada por producto, día u hora.
 - El selector de período del Panel (`insights/filtro-fecha.tsx`) solo ofrece Este mes, Mes anterior, Este año y Personalizado, pero la página y `lib/periodos.ts` siguen entendiendo `todo`, `7d`, `15d` y `30d`: `/admin/panel` los usa con su propio selector (`filtro-periodo.tsx`), así que no se borran de la librería. Las barras con enlace de `graficos.tsx` llevan una zona de clic invisible (columna completa); si se agrega un gráfico nuevo con enlaces, tiene que llevarla también, o solo responderá el clic justo sobre las letras.
 
@@ -37,8 +38,9 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 |---|---|---|
 | `/insights` | Pantalla | `insights/page.tsx` |
 
-<details><summary>Archivos de apoyo (5): formularios, componentes y utilidades</summary>
+<details><summary>Archivos de apoyo (6): formularios, componentes y utilidades</summary>
 
+- `insights/datos-panel.ts`
 - `insights/filtro-fecha.tsx`
 - `insights/graficos.tsx`
 - `insights/seccion-crm-ventas.tsx`

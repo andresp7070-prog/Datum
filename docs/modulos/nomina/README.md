@@ -29,6 +29,7 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 - Las prestaciones (cesantías, intereses, prima) se reconocen por causación, no por caja — única excepción a la regla de caja del P y G.
 - `generar_nomina()` falla con un mensaje claro si falta la fila del año en `nomina_parametros_legales`.
+- Si cambia la forma de `nomina_detalles` o `nomina_periodos` (columnas de sueldo, aportes, prestaciones o el estado `pagado`), revisar también `panel_nomina()` (las cifras de Nómina del Panel de control), que las suma en la base de datos.
 
 ## Pantallas, rutas y código
 

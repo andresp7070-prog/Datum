@@ -2,13 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { GraficoBarras, type Barra } from "./graficos";
 import { VariacionBadge } from "./variacion";
 import type { RangoFechas } from "@/lib/periodos";
-import {
-  ahoraFecha,
-  diaDeColombia,
-  inicioDelDia,
-  primerDiaDelMes,
-  sumarDias,
-} from "@/lib/fecha";
+import { ahoraFecha, primerDiaDelMes } from "@/lib/fecha";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatoPesosCompacto } from "@/lib/formato";
 
@@ -16,25 +10,49 @@ function formatoMonedaCorta(valor: number) {
   return formatoPesosCompacto(valor);
 }
 
-async function calcularResumenCrm(supabase: SupabaseClient, empresaId: string, desde: string, hasta: string) {
-  const { data } = await supabase
-    .from("vista_resumen_ventas")
-    .select("contacto_id, monto, unidades_totales")
-    .eq("empresa_id", empresaId)
-    .not("contacto_id", "is", null)
-    .gte("fecha", inicioDelDia(desde))
-    .lt("fecha", inicioDelDia(sumarDias(hasta, 1)));
+type ResumenCrm = {
+  totalClientes: number;
+  promedioProductosPorCliente: number;
+  promedioGastoPorCliente: number;
+  nuevos: number;
+  recurrentes: number;
+};
 
-  const filas = data ?? [];
-  const contactoIds = Array.from(new Set(filas.map((f) => f.contacto_id as string)));
-  const totalUnidades = filas.reduce((s, f) => s + Number(f.unidades_totales), 0);
-  const totalMonto = filas.reduce((s, f) => s + Number(f.monto), 0);
+// Clientes del período, sus unidades y su gasto, y cuántos son nuevos y cuántos recurrentes: todo se
+// suma en la base de datos (panel_clientes, ver migraciones/2026-12-23-panel-cifras-en-sql.sql).
+// Antes la pantalla bajaba todas las ventas del período (Supabase corta en 1.000 filas sin avisar) y
+// pedía los perfiles de todos esos clientes en una sola dirección de internet, que con unos cientos
+// de clientes se hacía demasiado larga y fallaba sin decir nada.
+async function calcularResumenCrm(
+  supabase: SupabaseClient,
+  empresaId: string,
+  desde: string,
+  hasta: string,
+): Promise<{ data: ResumenCrm; error: null } | { data: null; error: string }> {
+  const { data, error } = await supabase.rpc("panel_clientes", {
+    p_empresa_id: empresaId,
+    p_desde: desde,
+    p_hasta: hasta,
+  });
+  if (error) return { data: null, error: error.message };
 
+  const fila = ((data ?? []) as {
+    clientes: number;
+    unidades: number;
+    monto: number;
+    nuevos: number;
+    recurrentes: number;
+  }[])[0];
+  const clientes = Number(fila?.clientes ?? 0);
   return {
-    contactoIds,
-    totalClientes: contactoIds.length,
-    promedioProductosPorCliente: contactoIds.length > 0 ? totalUnidades / contactoIds.length : 0,
-    promedioGastoPorCliente: contactoIds.length > 0 ? totalMonto / contactoIds.length : 0,
+    data: {
+      totalClientes: clientes,
+      promedioProductosPorCliente: clientes > 0 ? Number(fila.unidades) / clientes : 0,
+      promedioGastoPorCliente: clientes > 0 ? Number(fila.monto) / clientes : 0,
+      nuevos: Number(fila?.nuevos ?? 0),
+      recurrentes: Number(fila?.recurrentes ?? 0),
+    },
+    error: null,
   };
 }
 
@@ -62,36 +80,36 @@ export async function SeccionCrmVentas({
   const desde = rango?.desde ?? primerDiaDelMes(ahoraFecha());
   const hasta = rango?.hasta ?? ahoraFecha();
 
-  const [actual, anterior] = await Promise.all([
+  const [resultadoActual, resultadoAnterior] = await Promise.all([
     calcularResumenCrm(supabase, empresaId, desde, hasta),
-    rango
-      ? calcularResumenCrm(supabase, empresaId, rango.desdeAnterior, rango.hastaAnterior)
-      : Promise.resolve(null),
+    rango ? calcularResumenCrm(supabase, empresaId, rango.desdeAnterior, rango.hastaAnterior) : Promise.resolve(null),
   ]);
 
-  let barrasNuevosRecurrentes: Barra[] = [];
-  if (actual.contactoIds.length > 0) {
-    const { data: perfiles } = await supabase
-      .from("vista_perfil_cliente")
-      .select("contacto_id, primera_compra")
-      .in("contacto_id", actual.contactoIds);
-
-    let nuevos = 0;
-    let recurrentes = 0;
-    for (const perfil of perfiles ?? []) {
-      if (!perfil.primera_compra) continue;
-      // Si la primera compra de siempre de este cliente cae dentro del
-      // período, es un cliente nuevo; si fue antes, ya era recurrente.
-      const primeraCompraIso = diaDeColombia(perfil.primera_compra);
-      if (primeraCompraIso >= desde) nuevos += 1;
-      else recurrentes += 1;
-    }
-
-    barrasNuevosRecurrentes = [
-      { etiqueta: "Nuevos", valor: nuevos, textoValor: String(nuevos) },
-      { etiqueta: "Recurrentes", valor: recurrentes, textoValor: String(recurrentes) },
-    ];
+  // Si la base de datos no pudo calcularlo, las dos tarjetas lo dicen en vez de mostrar ceros que
+  // parecen verdad.
+  const errorCrm = resultadoActual.error ?? resultadoAnterior?.error ?? null;
+  if (errorCrm || !resultadoActual.data) {
+    return (
+      <>
+        {["Promedio de productos comprados por cliente", "Clientes nuevos vs. clientes recurrentes"].map((titulo) => (
+          <div key={titulo} className="rounded-xl border-2 border-gray-200 p-4 md:col-span-2">
+            <h3 className="text-xs font-medium text-gray-700">{titulo}</h3>
+            <p className="mt-3 text-sm font-medium text-red-700">No se pudo calcular: {errorCrm}</p>
+          </div>
+        ))}
+      </>
+    );
   }
+  const actual = resultadoActual.data;
+  const anterior = resultadoAnterior?.data ?? null;
+
+  const barrasNuevosRecurrentes: Barra[] =
+    actual.totalClientes > 0
+      ? [
+          { etiqueta: "Nuevos", valor: actual.nuevos, textoValor: String(actual.nuevos) },
+          { etiqueta: "Recurrentes", valor: actual.recurrentes, textoValor: String(actual.recurrentes) },
+        ]
+      : [];
 
   return (
     <>

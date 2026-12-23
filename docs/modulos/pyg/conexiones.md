@@ -9,7 +9,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 - **[Panel de control (Insights)](../panel-de-control/README.md)**
   - utilidad neta por mes y rendimiento.
   - utilidad neta por mes (`vista_estado_resultados`).
-  - _En el código:_ `vista_estado_resultados` (lee) en `insights/page.tsx`; `vista_utilidad_por_categoria` (lee) en `insights/page.tsx`; `vista_utilidad_por_producto` (lee) en `insights/page.tsx`.
+  - _En el código:_ `vista_estado_resultados` (lee) en `insights/datos-panel.ts`; `vista_utilidad_por_categoria` (lee) en `insights/datos-panel.ts`; `vista_utilidad_por_producto` (lee) en `insights/datos-panel.ts`.
 - **[Resumen](../resumen/README.md)**
   - utilidad neta del mes (función utilidad_neta_mes) y las deudas (`pasivos`).
   - utilidad neta del mes y deudas por vencer.

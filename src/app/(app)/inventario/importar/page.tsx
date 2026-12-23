@@ -3,8 +3,7 @@ import { getPerfilActual } from "@/lib/empresa";
 import { redirect } from "next/navigation";
 import { contextoPuntoDelPerfil } from "@/lib/puntos";
 import { InventarioTabs } from "../inventario-tabs";
-import { ImportarInventarioForm } from "./importar-form";
-import { ImportarRecetasForm } from "./importar-recetas-form";
+import { ImportarInventario } from "./importar-todo";
 
 export default async function ImportarInventarioPage() {
   const supabase = await createClient();
@@ -30,13 +29,11 @@ export default async function ImportarInventarioPage() {
   return (
     <div>
       <InventarioTabs />
-      <ImportarInventarioForm
+      <ImportarInventario
         puntosVenta={puntosVenta}
         puntoInicial={puntoSeleccionado}
         tipoNegocio={tipoNegocio}
       />
-      <hr className="my-8 max-w-2xl border-gray-200" />
-      <ImportarRecetasForm puntoVentaId={puntoSeleccionado} />
     </div>
   );
 }

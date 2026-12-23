@@ -6,6 +6,7 @@ Cambios al código compartido por todos los módulos: base de datos (`schema.sql
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `bad7163` | Inventario: el CSV de la lista trae columnas Sí/No (Producto, Servicio, Insumo, Receta) y el SKU |
 | 2026-12-23 | `44bf306` | Inventario: SKU automático para los productos que no tienen (importación CSV y botón «Asignar SKU») |
 | 2026-12-22 | `6d67724` | Ventas: la tarjeta de la izquierda muestra el dinero vendido en el filtro (función nueva en la base de datos) |
 | 2026-12-22 | `1cf2ab8` | Velocidad con volumen (SQL + Resumen): JIT apagado, índice de promociones, tres vistas reescritas y dos funciones para el Resumen |
@@ -65,6 +66,5 @@ Cambios al código compartido por todos los módulos: base de datos (`schema.sql
 | 2026-08-14 | `83b1cc1` | Menú y cabecera con fondo navy, logo en blanco, activo en dorado |
 | 2026-08-14 | `14d9cff` | Quita la pestaña Insights (motor de anomalías + resumen con IA) |
 | 2026-08-13 | `604f190` | Agrega índices en empresa_id y llaves foráneas de alto tráfico |
-| 2026-08-12 | `5e66ea3` | Menú admin: mismo orden que ve cualquier cliente, agregar Ventas/Promociones/Nómina |
 
-_Se muestran los 60 más recientes de 125. Para ver todos: `git log -- schema.sql migraciones/ vercel.json src/lib/ src/components/`._
+_Se muestran los 60 más recientes de 126. Para ver todos: `git log -- schema.sql migraciones/ vercel.json src/lib/ src/components/`._

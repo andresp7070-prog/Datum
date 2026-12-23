@@ -4,7 +4,7 @@
 
 Cambios (commits) que tocaron el código de este módulo, del más reciente al más antiguo. El *porqué* de cada decisión está en [`reglas.md`](reglas.md) y en [`pendientes.md`](pendientes.md); esto es el rastro técnico.
 
-**Rutas que se miran:** `src/app/(app)/ventas/importar/`, `src/app/(app)/inventario/importar/`.
+**Rutas que se miran:** `src/app/(app)/ventas/importar/`, `src/app/(app)/inventario/importar/`, `src/lib/importar-inventario.ts`.
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|

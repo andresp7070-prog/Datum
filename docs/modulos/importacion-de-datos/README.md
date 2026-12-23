@@ -1,6 +1,6 @@
 # Importación de datos (migración)
 
-> Para una empresa que viene de otra herramienta: importar ventas históricas (CSV con plantilla, con vista previa antes de confirmar), cargar el inventario inicial y sus recetas en dos pasos. Basado en plantillas, no en detección automática de columnas. Importar clientes aparte existe como función pero nunca tuvo pantalla.
+> Para una empresa que viene de otra herramienta: importar ventas históricas (CSV con plantilla, con vista previa antes de confirmar), cargar el inventario inicial y sus recetas en una sola pantalla (productos y recetas se revisan juntos y se cargan con un solo botón). Basado en plantillas, no en detección automática de columnas. Importar clientes aparte existe como función pero nunca tuvo pantalla.
 
 **Estado:** Construido (ventas, inventario y recetas). Sin pantalla: `importar_clientes()`.
 
@@ -29,6 +29,7 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 - Las ventas históricas NO descuentan inventario (ya ocurrieron en el sistema anterior): se desactiva el trigger mientras corre.
 - `cargar_inventario_inicial()` no inserta `sku`: el SKU lo asigna la pantalla después de cargar (`inventario/importar/actions.ts`). Si esa función se usa desde otro lugar, hay que asignar el SKU igual (`asignarSkuFaltantes()` en `src/lib/sku-servidor.ts`).
+- Importar inventario es UNA sola pantalla (`inventario/importar/importar-todo.tsx`): productos y recetas se revisan juntos y se cargan con un solo botón. Su lógica sin pantalla (leer los Sí/No, validar, convertir `medida`, revisión cruzada) vive en `src/lib/importar-inventario.ts`. Las dos funciones SQL que guardan (`cargar_inventario_inicial()` y `cargar_recetas_iniciales()`) no cambiaron: si cambian sus parámetros, ajustar `inventario/importar/actions.ts` y esa lógica. `es_receta` no se guarda (solo sirve para revisar), y los archivos con solo `es_insumo` (los de antes) tienen que seguir funcionando. Si los productos se guardan y las recetas fallan, el archivo de productos se quita de la pantalla para que reintentar no vuelva a sumar el stock.
 
 ## Pantallas, rutas y código
 
@@ -41,9 +42,9 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 <details><summary>Archivos de apoyo (3): formularios, componentes y utilidades</summary>
 
-- `inventario/importar/importar-form.tsx`
-- `inventario/importar/importar-recetas-form.tsx`
+- `inventario/importar/importar-todo.tsx`
 - `ventas/importar/importar-ventas-form.tsx`
+- `lib/importar-inventario.ts`
 
 </details>
 

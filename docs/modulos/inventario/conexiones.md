@@ -21,8 +21,8 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
   - lo devuelto en buen estado entra como lote nuevo (resolver_devolucion).
   - _En el código:_ `inventario_items` (lee) en `lib/nota-credito-devolucion.ts`, `ventas/devoluciones/actions.ts`, y 2 más.
 - **[Importación de datos (migración)](../importacion-de-datos/README.md)**
-  - los productos deben existir ya en el catálogo.
-  - _En el código:_ `inventario_items` (lee) en `inventario/importar/importar-recetas-form.tsx`, `ventas/importar/page.tsx`; importa `inventario/inventario-tabs.tsx`, `lib/ejemplos-negocio.ts`, `lib/unidades.ts`.
+  - las ventas importadas se ligan por nombre a los productos del catálogo (si no coinciden se guardan con el nombre escrito a mano); la carga de inventario crea los productos que falten y conecta las recetas.
+  - _En el código:_ `inventario_items` (lee) en `inventario/importar/importar-todo.tsx`, `ventas/importar/page.tsx`; importa `inventario/inventario-tabs.tsx`, `lib/ejemplos-negocio.ts`, `lib/unidades.ts`.
 - **[Panel de control (Insights)](../panel-de-control/README.md)**
   - categorías y productos con más ventas, margen por producto.
   - _En el código:_ `inventario_items` (lee) en `insights/page.tsx`.

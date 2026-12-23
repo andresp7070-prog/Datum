@@ -793,7 +793,11 @@ async function ContenidoInsights({
                 </div>
               </div>
 
-              <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-3">
+              {/* Comparte fila con «Festivos vs. días normales» (1 columna); si el negocio no atiende
+                  festivos esa tarjeta no sale y esta ocupa toda la fila, sin hueco a la derecha. */}
+              <div
+                className={`rounded-xl border-2 border-gray-200 p-4 ${atiendeFestivos ? "md:col-span-3" : "md:col-span-4"}`}
+              >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-medium text-gray-700">
                     {mostrarPorAnio ? "Rendimiento por año" : "Rendimiento por mes"}
@@ -849,7 +853,8 @@ async function ContenidoInsights({
                 )}
               </div>
 
-              <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-3">
+              {/* Todo el ancho de la fila (4 columnas): con 3 quedaba un hueco vacío a la derecha. */}
+              <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-medium text-gray-700">Ventas por hora del día</h3>
                   {hayComparacion && <VariacionBadge actual={totalVentasActual} anterior={totalVentasAnterior} />}

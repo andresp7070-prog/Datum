@@ -100,12 +100,25 @@ export function GraficoBarras({
           const y = d.valor >= 0 ? baseY - h : baseY;
           const color = COLOR[d.tono ?? tonoAutomatico(d.valor)];
           const activo = hover === i;
+          // Zona de clic de toda la columna: desde el valor de la barra hasta su nombre de abajo.
+          // Sin esto solo respondía el clic justo sobre las letras del nombre (≈20 px de ancho) o
+          // sobre la barra, y un clic cerca del nombre pero no encima no filtraba nada.
+          const yZona = d.valor >= 0 ? Math.max(0, y - 20) : baseY - 6;
           const contenido = (
             <g
               onMouseEnter={() => setHover(i)}
               onMouseLeave={() => setHover(null)}
               className={d.enlace ? "cursor-pointer" : "cursor-default"}
             >
+              {d.enlace && (
+                <rect
+                  x={x - espacio / 2}
+                  y={yZona}
+                  width={anchoBarra + espacio}
+                  height={alto + 24 - yZona}
+                  fill="transparent"
+                />
+              )}
               <rect
                 x={x}
                 y={y}
@@ -130,7 +143,6 @@ export function GraficoBarras({
                 textAnchor="middle"
                 fontSize={11}
                 fill={d.enlace ? color : "#898781"}
-                textDecoration={d.enlace ? "underline" : undefined}
               >
                 {d.etiqueta}
               </text>
@@ -289,7 +301,7 @@ export function GraficoBarrasHorizontal({ datos }: { datos: Barra[] }) {
             onMouseLeave={() => setHover(null)}
           >
             <span
-              className={`w-36 shrink-0 truncate ${d.enlace ? "text-gray-900 underline" : "text-gray-600"}`}
+              className={`w-36 shrink-0 truncate ${d.enlace ? "text-gray-900" : "text-gray-600"}`}
               title={d.etiqueta}
             >
               {d.etiqueta}
@@ -389,6 +401,9 @@ export function GraficoBarrasAgrupadas({
             const hB = d.valorB !== null && d.valorB > 0 ? Math.max(d.valorB * escala, 2) : 0;
             const yB = baseY - hB;
             const xB = xGrupo + anchoBarra + espacioBarras;
+            // Zona de clic de todo el grupo (las dos barras y su nombre de abajo): mismo motivo que
+            // en GraficoBarras — solo respondía el clic exacto sobre las letras o sobre una barra.
+            const yZona = Math.max(0, Math.min(yA, yB) - 20);
 
             const contenido = (
               <g
@@ -396,6 +411,15 @@ export function GraficoBarrasAgrupadas({
                 onMouseLeave={() => setHover(null)}
                 className={d.enlace ? "cursor-pointer" : "cursor-default"}
               >
+                {d.enlace && (
+                  <rect
+                    x={xGrupo - espacioGrupo / 2}
+                    y={yZona}
+                    width={grupoAncho + espacioGrupo}
+                    height={alto + 24 - yZona}
+                    fill="transparent"
+                  />
+                )}
                 <rect
                   x={xGrupo}
                   y={yA}
@@ -434,7 +458,6 @@ export function GraficoBarrasAgrupadas({
                   textAnchor="middle"
                   fontSize={11}
                   fill={d.enlace ? "#1a1b33" : "#898781"}
-                  textDecoration={d.enlace ? "underline" : undefined}
                 >
                   {d.etiqueta}
                 </text>

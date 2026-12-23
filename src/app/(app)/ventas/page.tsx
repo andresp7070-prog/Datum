@@ -478,7 +478,7 @@ export default async function VentasPage({
         <p className="text-gray-400">
           {filtro.modo === "todo"
             ? "Todavía no hay ventas registradas."
-            : "No hay ventas en este período. Prueba con otro rango de fechas, o con “Todo”."}
+            : "No hay ventas en este período. Prueba con otro rango de fechas."}
         </p>
       ) : (
         <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200">

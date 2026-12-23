@@ -29,6 +29,7 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 - Con cualquier filtro activo recalcula todo desde `ventas_items` en crudo (sin pasar por las vistas) y esa lectura se corta a 1.000 filas — pendiente de pasar a SQL (ver plataforma/pendientes).
 - Una nota débito sube `ventas.monto` pero no aparece desglosada por producto, día u hora.
+- El selector de período del Panel (`insights/filtro-fecha.tsx`) solo ofrece Este mes, Mes anterior, Este año y Personalizado, pero la página y `lib/periodos.ts` siguen entendiendo `todo`, `7d`, `15d` y `30d`: `/admin/panel` los usa con su propio selector (`filtro-periodo.tsx`), así que no se borran de la librería. Las barras con enlace de `graficos.tsx` llevan una zona de clic invisible (columna completa); si se agrega un gráfico nuevo con enlaces, tiene que llevarla también, o solo responderá el clic justo sobre las letras.
 
 ## Pantallas, rutas y código
 

@@ -1,3 +1,8 @@
+-- ⚠️ NOTA POSTERIOR (2026-12-23): este script ya se corrió en las dos bases, pero la función que crea
+-- (panel_utilidad_neta) quedó SIN USO: el mismo día Andrés decidió que el Panel de control no muestra
+-- utilidad neta (la tarjeta pasó a «Total ventas»; la utilidad neta se ve en Estado de P y G). Pendiente
+-- de borrar con el próximo SQL: drop function if exists panel_utilidad_neta(uuid, date, date, uuid);
+-- (ver docs/modulos/panel-de-control/pendientes.md). Lo que sigue es lo que se corrió, sin cambios.
 -- ============================================================
 -- Panel de control: «Utilidad neta del período» siempre es la utilidad NETA (2026-12-23)
 -- ============================================================

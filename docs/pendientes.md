@@ -23,7 +23,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 | [Inventario](modulos/inventario/pendientes.md) | 3 | 0 |
 | [Landing pública y agendamiento](modulos/landing-y-agendamiento/pendientes.md) | 1 | 1 |
 | [Nómina](modulos/nomina/pendientes.md) | 0 | 1 |
-| [Panel de control (Insights)](modulos/panel-de-control/pendientes.md) | 4 | 3 |
+| [Panel de control (Insights)](modulos/panel-de-control/pendientes.md) | 4 | 4 |
 | [Promociones y descuentos](modulos/promociones/pendientes.md) | 0 | 0 |
 | [Puntos de venta y kiosko](modulos/puntos-de-venta/pendientes.md) | 1 | 0 |
 | [Estado de pérdidas y ganancias (P y G)](modulos/pyg/pendientes.md) | 0 | 0 |
@@ -93,8 +93,8 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 ### Panel de control (Insights)  ([abrir](modulos/panel-de-control/pendientes.md))
 
 - Confirmar el Panel con datos reales de un cliente (anotado 2026-12-23)
-- «Utilidad neta del período» no significaba lo mismo con filtros que sin ellos (anotado 2026-12-23) — arreglado en el código y probado en copia loca…
-- Con un filtro de día, producto, categoría u hora, las barras de «Rendimiento por mes» muestran el margen de lo filtrado pero la leyenda dice «Utili…
+- Borrar panelutilidadneta(), que quedó sin uso (anotado 2026-12-23)
+- «Total ventas» del Panel sale de dos bases distintas según haya filtros o no (anotado 2026-12-23, ya era así y no se tocó)
 - Si un negocio llega a tener unas 10 veces más ventas que el banco de pruebas, panelventas() podría acercarse al límite de 8 s por consulta de Supab…
 
 ### Puntos de venta y kiosko  ([abrir](modulos/puntos-de-venta/pendientes.md))

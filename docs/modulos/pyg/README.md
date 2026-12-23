@@ -29,7 +29,7 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 
 - Hoy una devolución con reembolso o cupón NO resta nada de P y G (decisión pendiente de Andrés; Oficina recomienda reconocerla — ver devoluciones-y-garantias/pendientes).
 - El pago real de la prima o las cesantías NUNCA se registra aparte en Gastos: ya se reconoció mes a mes al pagar cada nómina (sería contarlo dos veces).
-- La cuenta de la utilidad neta (ventas − costo de lo vendido + otros ingresos − gastos) vive en TRES lugares que se cambian juntos: `vista_estado_resultados` (esta pantalla y el Panel sin filtros), `utilidad_neta_mes()` (Resumen) y `panel_utilidad_neta()` (Panel de control con filtros). Si cambia esa cuenta, o la forma de `finanzas_movimientos` (tipo, monto, fecha, punto de venta), revisa los tres.
+- La cuenta de la utilidad neta (ventas − costo de lo vendido + otros ingresos − gastos) vive en DOS lugares que se cambian juntos: `vista_estado_resultados` (esta pantalla; el Panel de control sin filtros lee de ahí las ventas y el margen) y `utilidad_neta_mes()` (Resumen). Hay una tercera copia sin uso, `panel_utilidad_neta()`, pendiente de borrar (ver panel-de-control/pendientes). Si cambia esa cuenta, o la forma de `finanzas_movimientos` (tipo, monto, fecha, punto de venta), revisa las dos.
 
 ## Pantallas, rutas y código
 

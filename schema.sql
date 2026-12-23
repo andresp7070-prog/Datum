@@ -5403,18 +5403,18 @@ revoke execute on function panel_nomina(uuid, date, date, date, date) from publi
 grant execute on function panel_nomina(uuid, date, date, date, date) to authenticated;
 
 -- ============================================================
--- Panel de control: «Utilidad neta del período» siempre es la utilidad neta (agregado 2026-12-23)
+-- panel_utilidad_neta() — SIN USO por ahora (agregada 2026-12-23)
 -- ============================================================
--- La tarjeta «Utilidad neta del período» y las barras de utilidad de «Rendimiento por mes» mostraban la
--- utilidad neta (con gastos) sin filtros, pero solo el margen bruto (sin gastos) con cualquier filtro, y
--- las dos se llamaban igual. Decidido por Andrés (2026-12-23): siempre la neta del período elegido.
--- panel_utilidad_neta() da, mes por mes y para un rango de días de Colombia (y un punto de venta
--- opcional), ventas - costo de lo vendido + otros ingresos - gastos: la misma cuenta de
--- vista_estado_resultados y de utilidad_neta_mes(), pero sobre un rango de días en vez de meses completos.
--- Corre con los permisos de quien la llama (la seguridad por empresa aplica) y solo la llaman quienes
--- iniciaron sesión. Va al final del archivo, después de las funciones panel_* de arriba.
--- Script para correr a mano en las dos bases (con una consulta de comprobación al final):
--- migraciones/2026-12-23-panel-utilidad-neta.sql
+-- ⚠️ Ninguna pantalla la llama. Se agregó y se corrió en las dos bases el 2026-12-23 para que la tarjeta
+-- «Utilidad neta del período» del Panel de control fuera siempre la utilidad neta; ese mismo día Andrés
+-- decidió que el Panel de control NO muestra utilidad neta (la tarjeta pasó a «Total ventas»; la utilidad
+-- neta se ve en Estado de P y G). Es una tercera copia de la cuenta de vista_estado_resultados y de
+-- utilidad_neta_mes(). PENDIENTE: borrarla con el próximo SQL que se corra en las dos bases
+-- (drop function if exists panel_utilidad_neta(uuid, date, date, uuid);) y quitar este bloque.
+-- Qué hace: da, mes por mes y para un rango de días de Colombia (y un punto de venta opcional), ventas
+-- - costo de lo vendido + otros ingresos - gastos. Corre con los permisos de quien la llama (la
+-- seguridad por empresa aplica) y solo la llaman quienes iniciaron sesión.
+-- Script que se corrió a mano en las dos bases: migraciones/2026-12-23-panel-utilidad-neta.sql
 -- ============================================================
 
 drop function if exists panel_utilidad_neta(uuid, date, date, uuid);

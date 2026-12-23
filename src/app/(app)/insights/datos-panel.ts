@@ -5,7 +5,7 @@
 // daba cifras cortadas apenas había más de 1.000.
 //
 // Dos caminos, igual que antes (cada uno conserva su significado):
-// - SIN ningún filtro: las vistas de siempre (utilidad neta mensual con gastos, etc.), leídas con
+// - SIN ningún filtro: las vistas de siempre (ventas y margen por mes, etc.), leídas con
 //   `leerTodas` para que ninguna se corte, más la gráfica por hora desde la base de datos.
 // - CON algún filtro (período, día de la semana, producto, categoría, hora o punto de venta):
 //   `panel_ventas()`, que suma las líneas de venta ya filtradas y devuelve solo lo que se dibuja.
@@ -29,10 +29,19 @@ export type FilaProducto = {
   margen_porcentaje: number;
 };
 
+// Ventas y MARGEN (ventas menos el costo de lo vendido, sin gastos) de un mes. El Panel de control no
+// muestra utilidad neta (decidido por Andrés, 2026-12-23): esa se ve en Estado de P y G.
 export type FilaMes = {
   mes: string;
   ingresos_por_ventas: number;
-  utilidad_neta: number;
+  margen: number;
+};
+
+// Una fila de vista_estado_resultados (una por mes Y por punto de venta).
+type FilaVistaMes = {
+  mes: string;
+  ingresos_por_ventas: number;
+  utilidad_bruta: number;
 };
 
 export type FilaCategoria = {
@@ -60,8 +69,8 @@ export type DatosVentas = {
   ingresosCategorias: number;
   totalVentasActual: number;
   totalVentasAnterior: number;
-  // Margen (ventas menos costo, sin gastos) del período anterior, para la comparación de «Margen por
-  // producto». La tarjeta «Utilidad neta del período» NO sale de aquí: ver utilidadNetaPeriodo() abajo.
+  // Margen (ventas menos costo, sin gastos) de los productos del catálogo en el período anterior, para
+  // la comparación de «Margen por producto».
   utilidadAnteriorTotal: number;
   ingresosAnteriorProductos: number;
 };
@@ -118,10 +127,10 @@ export async function ventasSinFiltros(
         .range(desde, hasta),
     ),
     // Una fila por mes Y por punto de venta: más abajo se juntan por mes.
-    leerTodas<FilaMes>((desde, hasta) =>
+    leerTodas<FilaVistaMes>((desde, hasta) =>
       supabase
         .from("vista_estado_resultados")
-        .select("mes, ingresos_por_ventas, utilidad_neta")
+        .select("mes, ingresos_por_ventas, utilidad_bruta")
         .eq("empresa_id", empresaId)
         .order("mes")
         .order("punto_venta_id", { nullsFirst: true })
@@ -157,12 +166,12 @@ export async function ventasSinFiltros(
     const previo = porMesMapa.get(clave);
     if (previo) {
       previo.ingresos_por_ventas += num(fila.ingresos_por_ventas);
-      previo.utilidad_neta += num(fila.utilidad_neta);
+      previo.margen += num(fila.utilidad_bruta);
     } else {
       porMesMapa.set(clave, {
         mes: fila.mes,
         ingresos_por_ventas: num(fila.ingresos_por_ventas),
-        utilidad_neta: num(fila.utilidad_neta),
+        margen: num(fila.utilidad_bruta),
       });
     }
   }
@@ -200,7 +209,9 @@ export async function ventasSinFiltros(
       topCategorias: [...porCategoria].filter((c) => c.ingresos > 0).sort((a, b) => b.ingresos - a.ingresos).slice(0, 10),
       ingresosProductos: porProducto.reduce((s, p) => s + p.ingresos, 0),
       ingresosCategorias: porCategoria.reduce((s, c) => s + c.ingresos, 0),
-      totalVentasActual: porHora.reduce((s, v) => s + v, 0),
+      // Lo vendido en total (ventas.monto): es la tarjeta «Total ventas». Sale de las vistas por mes, no de
+      // la gráfica por hora, para que no dependa de ella (si esa lectura falla, la tarjeta sigue bien).
+      totalVentasActual: porMes.reduce((s, f) => s + f.ingresos_por_ventas, 0),
       totalVentasAnterior: 0,
       utilidadAnteriorTotal: 0,
       ingresosAnteriorProductos: 0,
@@ -278,7 +289,7 @@ export async function ventasConFiltros(
       porMes: d.por_mes.map((m) => ({
         mes: m.mes,
         ingresos_por_ventas: num(m.ingresos),
-        utilidad_neta: num(m.utilidad),
+        margen: num(m.utilidad),
       })),
       porHora: d.por_hora.map(num),
       hayVentas: d.por_dia.length > 0,
@@ -295,43 +306,6 @@ export async function ventasConFiltros(
     },
     error: null,
   };
-}
-
-// ---------------------------------------------------------------------------
-// Utilidad neta del período (la tarjeta «Utilidad neta del período» y, mientras solo haya filtros de
-// fecha o de punto de venta, las barras de utilidad de «Rendimiento por mes»)
-// ---------------------------------------------------------------------------
-
-export type FilaUtilidadMes = { mes: string; ventas: number; utilidad: number };
-export type UtilidadNeta = { total: number; porMes: FilaUtilidadMes[] };
-
-// La utilidad NETA de un rango de días —ventas menos el costo de lo vendido, más otros ingresos, menos
-// los gastos—, la misma cuenta de Estado de P y G y del Resumen (función panel_utilidad_neta(); ver
-// migraciones/2026-12-23-panel-utilidad-neta.sql). Decidido por Andrés el 2026-12-23: la tarjeta es
-// SIEMPRE esta cifra, sin importar los filtros de día de la semana, producto, categoría u hora (los gastos
-// no se pueden repartir por ellos). desde/hasta en null = todo el tiempo; puntoVentaId en null = todos
-// los puntos de venta.
-export async function utilidadNetaPeriodo(
-  supabase: SupabaseClient,
-  empresaId: string,
-  desde: string | null,
-  hasta: string | null,
-  puntoVentaId: string | null,
-): Promise<Resultado<UtilidadNeta>> {
-  const { data, error } = await supabase.rpc("panel_utilidad_neta", {
-    p_empresa_id: empresaId,
-    p_desde: desde,
-    p_hasta: hasta,
-    p_punto_venta_id: puntoVentaId || null,
-  });
-  if (error) return { data: null, error: error.message };
-
-  const porMes = ((data ?? []) as { mes: string; ventas: number | string; utilidad: number | string }[]).map((f) => ({
-    mes: String(f.mes).slice(0, 10),
-    ventas: num(f.ventas),
-    utilidad: num(f.utilidad),
-  }));
-  return { data: { total: porMes.reduce((s, f) => s + f.utilidad, 0), porMes }, error: null };
 }
 
 // ---------------------------------------------------------------------------

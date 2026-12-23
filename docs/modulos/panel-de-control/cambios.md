@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `f9b50cf` | Panel de control: las cifras se suman en la base de datos (cinco funciones SQL) y la pantalla avisa si algo falla |
 | 2026-12-23 | `71484fc` | Panel de control: «Rendimiento» y «Festivos vs. días normales» en su propio apartado, de lado a lado, debajo de la gráfica por hora |
 | 2026-12-23 | `a5f4898` | Panel de control y Ventas: clic en el nombre de la barra, sin subrayado, gráfica por hora a todo el ancho y solo 4 filtros de fecha |
 | 2026-12-22 | `3b8c126` | Velocidad con volumen (parte sin SQL): día de Colombia y formatos de fecha y dinero sin crear un formateador por llamada |

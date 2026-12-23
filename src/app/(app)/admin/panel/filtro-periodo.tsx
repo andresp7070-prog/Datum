@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 
+// Solo estos atajos (más «Personalizado», abajo), igual que el Panel de los clientes — decidido por
+// Andrés el 2026-12-23. Sin ninguno elegido el panel muestra todo el tiempo (el valor por defecto,
+// «todo») y «Reiniciar filtro» vuelve ahí. La página y `lib/periodos.ts` siguen entendiendo
+// todo/7d/15d/30d si llegan en la dirección (enlaces viejos): solo se dejaron de ofrecer aquí.
 const OPCIONES: { valor: string; etiqueta: string }[] = [
-  { valor: "todo", etiqueta: "Todo el tiempo" },
-  { valor: "7d", etiqueta: "Últimos 7 días" },
-  { valor: "15d", etiqueta: "Últimos 15 días" },
-  { valor: "30d", etiqueta: "Últimos 30 días" },
   { valor: "este_mes", etiqueta: "Este mes" },
   { valor: "mes_anterior", etiqueta: "Mes anterior" },
   { valor: "este_anio", etiqueta: "Este año" },

@@ -91,7 +91,7 @@ _Si tu visor no dibuja el diagrama, las tablas de abajo dicen lo mismo._
 |---|---|---:|
 | [Resumen](modulos/resumen/README.md) | La primera pantalla: una foto del negocio de hoy (ventas, utilidad, deudas, inventario y promociones). | 0 |
 | [Estado de pérdidas y ganancias (P y G)](modulos/pyg/README.md) | Cuánto se ganó: ingresos − costos − gastos, con deudas y proyecciones. | 0 |
-| [Panel de control (Insights)](modulos/panel-de-control/README.md) | Gráficas por módulo, con filtros que se suman haciendo clic y comparación con el período anterior. | 4 |
+| [Panel de control (Insights)](modulos/panel-de-control/README.md) | Gráficas por módulo, con filtros que se suman haciendo clic y comparación con el período anterior. | 3 |
 
 **Vender**
 

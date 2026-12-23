@@ -193,9 +193,6 @@ export function DirectorioInventario({
                         tamano="pequena"
                       />
                     </p>
-                    <p className="text-xs text-gray-400">
-                      {[item.categoria, item.marca].filter(Boolean).join(" · ") || "Sin categoría"}
-                    </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-6 text-right text-sm">

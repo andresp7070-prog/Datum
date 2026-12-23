@@ -32,7 +32,7 @@ El mapa que junta a todos: [`../mapa-de-impacto.md`](../mapa-de-impacto.md). Ín
 | [Promociones y descuentos](promociones/README.md) | Campañas de descuento, 2x1 y «lleve X gratis», su desempeño y los cupones de los clientes. | 0 |
 | [Devoluciones y garantías (con cupones)](devoluciones-y-garantias/README.md) | Devolver o reclamar una garantía en un solo paso (reembolso, cambio o cupón), con nota crédito automática. | 2 |
 | [Apartados](apartados/README.md) | A la medida de Manantial: el cliente abona, se separa la prenda y tiene 30 días para completar el pago. | 0 |
-| [Puntos de venta y kiosko](puntos-de-venta/README.md) | Varios locales por empresa, el selector de punto y el kiosko de autopedido. | 0 |
+| [Puntos de venta y kiosko](puntos-de-venta/README.md) | Varios locales por empresa, el selector de punto y el kiosko de autopedido. | 1 |
 
 **Personas**
 
@@ -53,7 +53,7 @@ El mapa que junta a todos: [`../mapa-de-impacto.md`](../mapa-de-impacto.md). Ín
 |---|---|---:|
 | [Administrador (panel de Andrés)](admin/README.md) | El panel de Andrés: empresas cliente, crear cliente, editar plan y el negocio interno de Datum. | 0 |
 | [Cuenta y sesión](cuenta-y-sesion/README.md) | Iniciar sesión, contraseñas, aceptar el contrato y los candados que deciden a dónde va cada persona. | 0 |
-| [Importación de datos (migración)](importacion-de-datos/README.md) | Traer ventas históricas, inventario y recetas desde otra herramienta. | 0 |
+| [Importación de datos (migración)](importacion-de-datos/README.md) | Traer ventas históricas, inventario y recetas desde otra herramienta. | 2 |
 
 **Comunicar**
 

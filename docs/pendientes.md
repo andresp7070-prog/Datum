@@ -5,7 +5,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 > Cada carpeta de `docs/` guarda sus propios pendientes en un archivo `pendientes.md` (texto movido sin cambios desde `CLAUDE.md` el 2026-12-22). Esta página es el **índice**: se rellena sola con `python3 docs/herramientas/actualizar_mapas.py`.
 
 <!-- generado:inicio indice -->
-**31 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
+**34 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
 
 | Carpeta | Abiertos | Resueltos |
 |---|---:|---:|
@@ -19,13 +19,13 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 | [Cuenta y sesión](modulos/cuenta-y-sesion/pendientes.md) | 0 | 0 |
 | [Devoluciones y garantías (con cupones)](modulos/devoluciones-y-garantias/pendientes.md) | 2 | 3 |
 | [Facturación electrónica (Factus)](modulos/facturacion-electronica/pendientes.md) | 5 | 0 |
-| [Importación de datos (migración)](modulos/importacion-de-datos/pendientes.md) | 0 | 0 |
+| [Importación de datos (migración)](modulos/importacion-de-datos/pendientes.md) | 2 | 0 |
 | [Inventario](modulos/inventario/pendientes.md) | 3 | 0 |
 | [Landing pública y agendamiento](modulos/landing-y-agendamiento/pendientes.md) | 1 | 1 |
 | [Nómina](modulos/nomina/pendientes.md) | 0 | 1 |
 | [Panel de control (Insights)](modulos/panel-de-control/pendientes.md) | 0 | 0 |
 | [Promociones y descuentos](modulos/promociones/pendientes.md) | 0 | 0 |
-| [Puntos de venta y kiosko](modulos/puntos-de-venta/pendientes.md) | 0 | 0 |
+| [Puntos de venta y kiosko](modulos/puntos-de-venta/pendientes.md) | 1 | 0 |
 | [Estado de pérdidas y ganancias (P y G)](modulos/pyg/pendientes.md) | 0 | 0 |
 | [Resumen](modulos/resumen/pendientes.md) | 0 | 0 |
 | [Ventas](modulos/ventas/pendientes.md) | 0 | 0 |
@@ -75,6 +75,11 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 - Una factura rechazada por la DIAN bloquea las facturas siguientes de esa empresa en Factus hasta eliminarla — Datum todavía NO la elimina (descubie…
 - Mensaje de error de Factus arreglado (2026-12-17)
 
+### Importación de datos (migración)  ([abrir](modulos/importacion-de-datos/pendientes.md))
+
+- Probar la importación de inventario con un archivo real (anotado 2026-12-23; Andrés prefirió dejarlo para más adelante)
+- Dos detalles de la importación que ya existían antes de la pantalla única (anotados 2026-12-23, no se tocaron)
+
 ### Inventario  ([abrir](modulos/inventario/pendientes.md))
 
 - El «Caso trasvase» de reglas.md quedó desactualizado (anotado 2026-12-22)
@@ -84,6 +89,10 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 ### Landing pública y agendamiento  ([abrir](modulos/landing-y-agendamiento/pendientes.md))
 
 - La demostración animada de la landing todavía muestra la etapa "Cerrado" y la sección "Interacciones" en su CRM de ejemplo (descubierto 2026-12-17,…
+
+### Puntos de venta y kiosko  ([abrir](modulos/puntos-de-venta/pendientes.md))
+
+- Crear una empresa de prueba con varias tiendas y probar con ella lo que depende del punto de venta (anotado 2026-12-23, a pedido de Andrés)
 
 ### Plataforma  ([abrir](plataforma/pendientes.md))
 

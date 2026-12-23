@@ -56,15 +56,15 @@ export default async function FichaProductoPage({
 
   const supabase = await createClient();
 
-  // Ninguna de las tres depende de las otras, así que salen juntas. El perfil (y con él la
+  // Ninguna de las cuatro depende de las otras, así que salen juntas. El perfil (y con él la
   // sesión) es el compartido de esta petición — ya lo está leyendo el layout — y va EN esta
   // misma tanda, no antes: esperarlo primero agregaría un viaje a la base de datos.
-  const [perfil, { data: item }, { data: recetaData }] = await Promise.all([
+  const [perfil, { data: item }, { data: recetaData }, { data: usoComoInsumoData }] = await Promise.all([
     getPerfilActual(),
     supabase
       .from("inventario_items")
       .select(
-        "id, nombre, sku, categoria, unidad, cantidad, costo, precio_venta, es_insumo, foto_path, marca:atributos->>marca, contenido_por_unidad:atributos->>contenido_por_unidad, proveedor:proveedores ( nombre, frecuencia_pago, dia_semana_pago, dias_personalizado )",
+        "id, nombre, sku, categoria, tipo, unidad, cantidad, costo, precio_venta, es_insumo, foto_path, marca:atributos->>marca, contenido_por_unidad:atributos->>contenido_por_unidad, proveedor:proveedores ( nombre, frecuencia_pago, dia_semana_pago, dias_personalizado )",
       )
       .eq("id", id)
       .single(),
@@ -74,6 +74,9 @@ export default async function FichaProductoPage({
         "cantidad_insumo, inventario_items!inventario_receta_item_insumo_id_fkey ( nombre, unidad, cantidad )",
       )
       .eq("item_resultante_id", id),
+    // Etiqueta «Insumo»: ¿este ítem aparece como ingrediente en la receta de algún otro? Con una
+    // fila basta. Consulta aparte: si falla, solo faltaría esa parte de la etiqueta.
+    supabase.from("inventario_receta").select("id").eq("item_insumo_id", id).limit(1),
   ]);
 
   if (!perfil) redirect("/login");
@@ -158,7 +161,9 @@ export default async function FichaProductoPage({
               <h1 className="text-lg font-semibold text-gray-900">
                 {item.nombre}
                 <EtiquetasItem
+                  tipo={item.tipo}
                   esInsumo={item.es_insumo}
+                  usadoComoInsumo={(usoComoInsumoData ?? []).length > 0}
                   tieneReceta={receta.length > 0}
                   className="ml-2"
                 />

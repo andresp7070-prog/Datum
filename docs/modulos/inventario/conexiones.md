@@ -91,7 +91,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 ## Código compartido que importa
 
 - De [Puntos de venta y kiosko](../puntos-de-venta/README.md): `lib/puntos.ts`.
-- De la plataforma (utilidades de todos): `components/campo-moneda.tsx`, `components/descargar-csv.tsx`, `lib/empresa.ts`, `lib/fecha.ts`, `lib/supabase/server.ts`, `lib/texto.ts`.
+- De la plataforma (utilidades de todos): `components/campo-moneda.tsx`, `components/descargar-csv.tsx`, `lib/empresa.ts`, `lib/fecha.ts`, `lib/leer-todas.ts`, `lib/supabase/server.ts`, `lib/texto.ts`.
 
 ## Cuidado antes de cambiar algo aquí
 
@@ -99,3 +99,4 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 - Las fotos de producto ya no se pueden subir (por el costo de Storage); las que existían se siguen mostrando.
 - `es_insumo` decide qué sale en «Agregar venta» y en la página pública `/pedir/[puntoId]` (las dos filtran `es_insumo = false`) y hace que `registrar_venta()` rechace vender un insumo: cualquier lugar nuevo que liste productos vendibles debe filtrarlo igual.
 - Un insumo se vuelve producto desde su ficha («Convertir en producto»): update directo de `es_insumo` y `precio_venta`, sin SQL. No existe el camino contrario.
+- Las etiquetas de la lista y la ficha (Producto, Servicio, Insumo, Receta) salen de `inventario_items.es_insumo` y `tipo` y de `inventario_receta` leída por los dos lados (como resultado y como ingrediente): si cambia cómo se guardan las recetas o el significado de `es_insumo`, revisar `etiquetas-item.tsx`, `inventario/page.tsx` y `inventario/[id]/page.tsx`.

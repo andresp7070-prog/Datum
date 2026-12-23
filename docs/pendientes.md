@@ -5,7 +5,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 > Cada carpeta de `docs/` guarda sus propios pendientes en un archivo `pendientes.md` (texto movido sin cambios desde `CLAUDE.md` el 2026-12-22). Esta página es el **índice**: se rellena sola con `python3 docs/herramientas/actualizar_mapas.py`.
 
 <!-- generado:inicio indice -->
-**29 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
+**30 pendientes abiertos** en 21 carpetas. Los tachados (`~~así~~`) ya están resueltos y no se cuentan.
 
 | Carpeta | Abiertos | Resueltos |
 |---|---:|---:|
@@ -20,7 +20,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 | [Devoluciones y garantías (con cupones)](modulos/devoluciones-y-garantias/pendientes.md) | 2 | 3 |
 | [Facturación electrónica (Factus)](modulos/facturacion-electronica/pendientes.md) | 5 | 0 |
 | [Importación de datos (migración)](modulos/importacion-de-datos/pendientes.md) | 0 | 0 |
-| [Inventario](modulos/inventario/pendientes.md) | 1 | 0 |
+| [Inventario](modulos/inventario/pendientes.md) | 2 | 0 |
 | [Landing pública y agendamiento](modulos/landing-y-agendamiento/pendientes.md) | 1 | 1 |
 | [Nómina](modulos/nomina/pendientes.md) | 0 | 1 |
 | [Panel de control (Insights)](modulos/panel-de-control/pendientes.md) | 0 | 0 |
@@ -78,6 +78,7 @@ A diferencia de "Ideas futuras" (cosas que no se han pedido todavía), esto son 
 ### Inventario  ([abrir](modulos/inventario/pendientes.md))
 
 - El «Caso trasvase» de reglas.md quedó desactualizado (anotado 2026-12-22)
+- La lista de Productos corta en 1.000 filas en dos consultas que no se paginan (anotado 2026-12-23)
 
 ### Landing pública y agendamiento  ([abrir](modulos/landing-y-agendamiento/pendientes.md))
 

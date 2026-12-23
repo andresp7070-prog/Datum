@@ -4,6 +4,7 @@ import { getPerfilActual } from "@/lib/empresa";
 import { calcularDiasRestantes } from "@/lib/inventario";
 import { firmarFotoUrls } from "@/lib/fotos";
 import { contextoPuntoDelPerfil } from "@/lib/puntos";
+import { leerTodas } from "@/lib/leer-todas";
 import { DirectorioInventario } from "./directorio-inventario";
 
 export default async function InventarioPage({
@@ -32,7 +33,7 @@ export default async function InventarioPage({
   let itemsQuery = supabase
     .from("inventario_items")
     .select(
-      "id, nombre, categoria, unidad, cantidad, costo, precio_venta, es_insumo, foto_path, marca:atributos->>marca",
+      "id, nombre, categoria, tipo, unidad, cantidad, costo, precio_venta, es_insumo, foto_path, marca:atributos->>marca",
     )
     .eq("empresa_id", perfil.empresa_id)
     .order("nombre");
@@ -46,8 +47,8 @@ export default async function InventarioPage({
 
   const itemIds = (items ?? []).map((item) => item.id);
 
-  // Ninguna depende de la otra — ambas solo necesitan los items ya cargados.
-  const [fotoUrlsPorPath, { data: recetaRows }] = await Promise.all([
+  // Ninguna depende de la otra — todas solo necesitan los items ya cargados.
+  const [fotoUrlsPorPath, { data: recetaRows }, usadosComoInsumo] = await Promise.all([
     firmarFotoUrls(
       supabase,
       (items ?? []).map((item) => item.foto_path),
@@ -55,9 +56,23 @@ export default async function InventarioPage({
     itemIds.length > 0
       ? supabase.from("inventario_receta").select("item_resultante_id").in("item_resultante_id", itemIds)
       : Promise.resolve({ data: [] as { item_resultante_id: string }[] }),
+    // Etiqueta «Insumo»: además de los ítems marcados como insumo, lleva el ítem que aparece como
+    // INGREDIENTE en la receta de otro (aunque ya se venda). Es una consulta aparte y paginada: si
+    // falla, solo faltaría esa parte de la etiqueta — la lista sigue cargando.
+    itemIds.length > 0
+      ? leerTodas<{ item_insumo_id: string }>((desde, hasta) =>
+          supabase
+            .from("inventario_receta")
+            .select("item_insumo_id")
+            .in("item_insumo_id", itemIds)
+            .order("id")
+            .range(desde, hasta),
+        ).catch(() => ({ data: [] as { item_insumo_id: string }[], error: "falló", excedido: false }))
+      : Promise.resolve({ data: [] as { item_insumo_id: string }[], error: null, excedido: false }),
   ]);
 
   const idsConReceta = new Set((recetaRows ?? []).map((r) => r.item_resultante_id));
+  const idsUsadosComoInsumo = new Set(usadosComoInsumo.data.map((r) => r.item_insumo_id));
 
   const velocidadPorItem = new Map(
     (velocidadData ?? []).map((v) => [v.item_id, Number(v.unidades_por_dia)]),
@@ -66,6 +81,7 @@ export default async function InventarioPage({
   const itemsConDisponible = (items ?? []).map((item) => ({
     ...item,
     tieneReceta: idsConReceta.has(item.id),
+    usadoComoInsumo: idsUsadosComoInsumo.has(item.id),
     diasRestantes: calcularDiasRestantes(item.cantidad, velocidadPorItem.get(item.id)),
     fotoUrl: item.foto_path ? (fotoUrlsPorPath[item.foto_path] ?? null) : null,
   }));

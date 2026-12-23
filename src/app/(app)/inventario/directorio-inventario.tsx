@@ -17,7 +17,9 @@ type Item = {
   costo: number | null;
   precio_venta: number | null;
   marca: string | null;
+  tipo: string;
   es_insumo: boolean;
+  usadoComoInsumo: boolean;
   tieneReceta: boolean;
   diasRestantes: number | null;
   fotoUrl: string | null;
@@ -184,7 +186,9 @@ export function DirectorioInventario({
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-gray-900">
                       {item.nombre}
                       <EtiquetasItem
+                        tipo={item.tipo}
                         esInsumo={item.es_insumo}
+                        usadoComoInsumo={item.usadoComoInsumo}
                         tieneReceta={item.tieneReceta}
                         tamano="pequena"
                       />

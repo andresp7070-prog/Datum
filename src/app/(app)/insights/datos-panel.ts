@@ -60,7 +60,8 @@ export type DatosVentas = {
   ingresosCategorias: number;
   totalVentasActual: number;
   totalVentasAnterior: number;
-  utilidadNetaAnterior: number;
+  // Margen (ventas menos costo, sin gastos) del período anterior, para la comparación de «Margen por
+  // producto». La tarjeta «Utilidad neta del período» NO sale de aquí: ver utilidadNetaPeriodo() abajo.
   utilidadAnteriorTotal: number;
   ingresosAnteriorProductos: number;
 };
@@ -79,7 +80,6 @@ export const DATOS_VENTAS_VACIOS: DatosVentas = {
   ingresosCategorias: 0,
   totalVentasActual: 0,
   totalVentasAnterior: 0,
-  utilidadNetaAnterior: 0,
   utilidadAnteriorTotal: 0,
   ingresosAnteriorProductos: 0,
 };
@@ -202,7 +202,6 @@ export async function ventasSinFiltros(
       ingresosCategorias: porCategoria.reduce((s, c) => s + c.ingresos, 0),
       totalVentasActual: porHora.reduce((s, v) => s + v, 0),
       totalVentasAnterior: 0,
-      utilidadNetaAnterior: 0,
       utilidadAnteriorTotal: 0,
       ingresosAnteriorProductos: 0,
     },
@@ -291,12 +290,48 @@ export async function ventasConFiltros(
       ingresosCategorias: num(d.actual.ingresos_productos),
       totalVentasActual: num(d.actual.ingresos),
       totalVentasAnterior: num(d.anterior.ingresos),
-      utilidadNetaAnterior: num(d.anterior.utilidad),
       utilidadAnteriorTotal: num(d.anterior.utilidad_productos),
       ingresosAnteriorProductos: num(d.anterior.ingresos_productos),
     },
     error: null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Utilidad neta del período (la tarjeta «Utilidad neta del período» y, mientras solo haya filtros de
+// fecha o de punto de venta, las barras de utilidad de «Rendimiento por mes»)
+// ---------------------------------------------------------------------------
+
+export type FilaUtilidadMes = { mes: string; ventas: number; utilidad: number };
+export type UtilidadNeta = { total: number; porMes: FilaUtilidadMes[] };
+
+// La utilidad NETA de un rango de días —ventas menos el costo de lo vendido, más otros ingresos, menos
+// los gastos—, la misma cuenta de Estado de P y G y del Resumen (función panel_utilidad_neta(); ver
+// migraciones/2026-12-23-panel-utilidad-neta.sql). Decidido por Andrés el 2026-12-23: la tarjeta es
+// SIEMPRE esta cifra, sin importar los filtros de día de la semana, producto, categoría u hora (los gastos
+// no se pueden repartir por ellos). desde/hasta en null = todo el tiempo; puntoVentaId en null = todos
+// los puntos de venta.
+export async function utilidadNetaPeriodo(
+  supabase: SupabaseClient,
+  empresaId: string,
+  desde: string | null,
+  hasta: string | null,
+  puntoVentaId: string | null,
+): Promise<Resultado<UtilidadNeta>> {
+  const { data, error } = await supabase.rpc("panel_utilidad_neta", {
+    p_empresa_id: empresaId,
+    p_desde: desde,
+    p_hasta: hasta,
+    p_punto_venta_id: puntoVentaId || null,
+  });
+  if (error) return { data: null, error: error.message };
+
+  const porMes = ((data ?? []) as { mes: string; ventas: number | string; utilidad: number | string }[]).map((f) => ({
+    mes: String(f.mes).slice(0, 10),
+    ventas: num(f.ventas),
+    utilidad: num(f.utilidad),
+  }));
+  return { data: { total: porMes.reduce((s, f) => s + f.utilidad, 0), porMes }, error: null };
 }
 
 // ---------------------------------------------------------------------------

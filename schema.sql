@@ -5401,3 +5401,91 @@ revoke execute on function panel_clientes(uuid, date, date) from public, anon;
 grant execute on function panel_clientes(uuid, date, date) to authenticated;
 revoke execute on function panel_nomina(uuid, date, date, date, date) from public, anon;
 grant execute on function panel_nomina(uuid, date, date, date, date) to authenticated;
+
+-- ============================================================
+-- Panel de control: «Utilidad neta del período» siempre es la utilidad neta (agregado 2026-12-23)
+-- ============================================================
+-- La tarjeta «Utilidad neta del período» y las barras de utilidad de «Rendimiento por mes» mostraban la
+-- utilidad neta (con gastos) sin filtros, pero solo el margen bruto (sin gastos) con cualquier filtro, y
+-- las dos se llamaban igual. Decidido por Andrés (2026-12-23): siempre la neta del período elegido.
+-- panel_utilidad_neta() da, mes por mes y para un rango de días de Colombia (y un punto de venta
+-- opcional), ventas - costo de lo vendido + otros ingresos - gastos: la misma cuenta de
+-- vista_estado_resultados y de utilidad_neta_mes(), pero sobre un rango de días en vez de meses completos.
+-- Corre con los permisos de quien la llama (la seguridad por empresa aplica) y solo la llaman quienes
+-- iniciaron sesión. Va al final del archivo, después de las funciones panel_* de arriba.
+-- Script para correr a mano en las dos bases (con una consulta de comprobación al final):
+-- migraciones/2026-12-23-panel-utilidad-neta.sql
+-- ============================================================
+
+drop function if exists panel_utilidad_neta(uuid, date, date, uuid);
+create or replace function panel_utilidad_neta(
+  p_empresa_id uuid,
+  p_desde date default null,
+  p_hasta date default null,
+  p_punto_venta_id uuid default null
+)
+returns table (
+  mes date,
+  ventas numeric,
+  costo numeric,
+  otros_ingresos numeric,
+  gastos numeric,
+  utilidad numeric
+)
+language sql stable
+as $$
+  with ventas_rango as (
+    -- Las ventas (no anuladas) del rango, con su mes en hora de Colombia.
+    select v.id, v.monto,
+           date_trunc('month', v.fecha at time zone 'America/Bogota')::date as mes
+    from ventas v
+    where v.empresa_id = p_empresa_id
+      and not v.anulada
+      and (p_punto_venta_id is null or v.punto_venta_id = p_punto_venta_id)
+      and (p_desde is null or v.fecha >= (p_desde::timestamp at time zone 'America/Bogota'))
+      and (p_hasta is null or v.fecha < ((p_hasta + 1)::timestamp at time zone 'America/Bogota'))
+  ),
+  ventas_por_mes as (
+    select mes, sum(monto) as ventas from ventas_rango group by mes
+  ),
+  costo_por_mes as (
+    -- Costo congelado en cada línea al vender (igual que la vista de Estado de P y G).
+    select r.mes, sum(vi.cantidad * coalesce(vi.costo_unitario, 0)) as costo
+    from ventas_rango r
+    join ventas_items vi on vi.venta_id = r.id
+    group by r.mes
+  ),
+  movimientos_por_mes as (
+    -- Otros ingresos y gastos del negocio (finanzas_movimientos), por el día en que ocurrieron.
+    select date_trunc('month', f.fecha::timestamp)::date as mes,
+           sum(case when f.tipo = 'ingreso' then f.monto else 0 end) as otros_ingresos,
+           sum(case when f.tipo = 'gasto' then f.monto else 0 end) as gastos
+    from finanzas_movimientos f
+    where f.empresa_id = p_empresa_id
+      and f.fecha is not null
+      and (p_punto_venta_id is null or f.punto_venta_id = p_punto_venta_id)
+      and (p_desde is null or f.fecha >= p_desde)
+      and (p_hasta is null or f.fecha <= p_hasta)
+    group by 1
+  ),
+  meses as (
+    select mes from ventas_por_mes
+    union
+    select mes from movimientos_por_mes
+  )
+  select m.mes,
+         coalesce(vm.ventas, 0),
+         coalesce(cm.costo, 0),
+         coalesce(mv.otros_ingresos, 0),
+         coalesce(mv.gastos, 0),
+         coalesce(vm.ventas, 0) - coalesce(cm.costo, 0) + coalesce(mv.otros_ingresos, 0) - coalesce(mv.gastos, 0)
+  from meses m
+  left join ventas_por_mes vm on vm.mes = m.mes
+  left join costo_por_mes cm on cm.mes = m.mes
+  left join movimientos_por_mes mv on mv.mes = m.mes
+  order by m.mes;
+$$;
+
+-- Solo para quien inició sesión (igual que las tablas, que ya exigen sesión).
+revoke execute on function panel_utilidad_neta(uuid, date, date, uuid) from public, anon;
+grant execute on function panel_utilidad_neta(uuid, date, date, uuid) to authenticated;

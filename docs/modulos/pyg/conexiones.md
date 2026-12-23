@@ -8,7 +8,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 
 - **[Panel de control (Insights)](../panel-de-control/README.md)**
   - utilidad neta por mes y rendimiento.
-  - utilidad neta por mes (`vista_estado_resultados`).
+  - utilidad neta por mes (`vista_estado_resultados`, sin filtros) y utilidad neta de cualquier rango de fechas (función `panel_utilidad_neta()`: la misma cuenta, sobre `ventas`, `ventas_items` y `finanzas_movimientos`).
   - _En el código:_ `vista_estado_resultados` (lee) en `insights/datos-panel.ts`; `vista_utilidad_por_categoria` (lee) en `insights/datos-panel.ts`; `vista_utilidad_por_producto` (lee) en `insights/datos-panel.ts`.
 - **[Resumen](../resumen/README.md)**
   - utilidad neta del mes (función utilidad_neta_mes) y las deudas (`pasivos`).
@@ -65,3 +65,4 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 
 - Hoy una devolución con reembolso o cupón NO resta nada de P y G (decisión pendiente de Andrés; Oficina recomienda reconocerla — ver devoluciones-y-garantias/pendientes).
 - El pago real de la prima o las cesantías NUNCA se registra aparte en Gastos: ya se reconoció mes a mes al pagar cada nómina (sería contarlo dos veces).
+- La cuenta de la utilidad neta (ventas − costo de lo vendido + otros ingresos − gastos) vive en TRES lugares que se cambian juntos: `vista_estado_resultados` (esta pantalla y el Panel sin filtros), `utilidad_neta_mes()` (Resumen) y `panel_utilidad_neta()` (Panel de control con filtros). Si cambia esa cuenta, o la forma de `finanzas_movimientos` (tipo, monto, fecha, punto de venta), revisa los tres.

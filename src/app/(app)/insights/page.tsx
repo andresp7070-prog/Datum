@@ -23,6 +23,7 @@ import { SeccionNomina } from "./seccion-nomina";
 import {
   DATOS_VENTAS_VACIOS,
   resumenDeVentas,
+  utilidadNetaPeriodo,
   ventasConFiltros,
   ventasSinFiltros,
 } from "./datos-panel";
@@ -161,7 +162,7 @@ async function ContenidoInsights({
   // defecto), el comportamiento es exactamente el de siempre: se asume que aplica todo. El punto de
   // venta se elige desde el selector de la barra lateral (una sola vez para toda la sesión), no con
   // un filtro propio de esta página — así queda consistente con Ventas, Inventario y P y G.
-  const [{ data: empresaHorario }, productosLeidos, resumenesVentas, principales] = await Promise.all([
+  const [{ data: empresaHorario }, productosLeidos, resumenesVentas, principales, utilidadesNetas] = await Promise.all([
     empresaInfo && empresaInfo.hora_apertura !== undefined
       ? Promise.resolve({ data: empresaInfo })
       : supabase
@@ -200,6 +201,18 @@ async function ContenidoInsights({
             hora: horaFiltro,
             puntoVentaId: puntoVentaFiltro,
           }),
+    // «Utilidad neta del período»: SIEMPRE la utilidad neta del período elegido (decidido por Andrés,
+    // 2026-12-23). Sin ningún filtro sale de las vistas de arriba; con cualquier filtro, de
+    // panel_utilidad_neta() (rango y punto de venta; los filtros de día, producto, categoría y hora no
+    // la cambian). Es una consulta aparte: si falla, solo la tarjeta lo dice.
+    tieneVentas && !sinFiltros
+      ? Promise.all([
+          utilidadNetaPeriodo(supabase, empresaId, rango?.desde ?? null, rango?.hasta ?? null, puntoVentaFiltro),
+          rango
+            ? utilidadNetaPeriodo(supabase, empresaId, rango.desdeAnterior, rango.hastaAnterior, puntoVentaFiltro)
+            : Promise.resolve(null),
+        ])
+      : Promise.resolve(null),
   ]);
   // Si no se pudieron calcular las cifras de ventas, se avisa en la pantalla (abajo) en vez de dibujar
   // gráficas en cero que parecen verdad.
@@ -217,7 +230,6 @@ async function ContenidoInsights({
     ingresosCategorias: categoriaIngresosActual,
     totalVentasActual,
     totalVentasAnterior,
-    utilidadNetaAnterior,
     utilidadAnteriorTotal,
     ingresosAnteriorProductos,
   } = principales.data ?? DATOS_VENTAS_VACIOS;
@@ -354,6 +366,38 @@ async function ContenidoInsights({
     enlace: enlaceConFiltro({ producto: p.item_id }),
   }));
 
+  // ---- Utilidad ----
+  // «Utilidad neta del período» es SIEMPRE la utilidad neta (ventas - costo + otros ingresos - gastos) del
+  // período elegido (decidido por Andrés, 2026-12-23): sin filtros sale de las vistas de siempre y con
+  // cualquier filtro de panel_utilidad_neta(). Los filtros de día de la semana, producto, categoría y hora
+  // no la cambian (los gastos no se pueden repartir por ellos). Las barras de utilidad de «Rendimiento por
+  // mes» usan esa misma cifra mientras solo haya filtros de fecha o de punto de venta; con un filtro de
+  // día, producto, categoría u hora siguen mostrando el margen (sin gastos) de lo filtrado.
+  // `margenActual` es ese margen (ventas - costo, sin gastos) y lo usa la comparación de «Margen por
+  // producto», que compara margen contra margen.
+  const margenActual = porMes.reduce((s, f) => s + f.utilidad_neta, 0);
+  const soloFechas = !diaSemanaFiltro && !productoFiltro && !categoriaFiltro && !horaFiltro;
+  let utilidadNetaActual = margenActual; // sin filtros: la neta de las vistas
+  let utilidadNetaAnterior = 0;
+  let errorUtilidad: string | null = null;
+  let porMesRendimiento = porMes;
+  if (utilidadesNetas) {
+    const [actualU, anteriorU] = utilidadesNetas;
+    errorUtilidad = actualU.error ?? anteriorU?.error ?? null;
+    // Ante cualquier error, la tarjeta lo dice y las barras vuelven juntas a su forma anterior.
+    if (actualU.data && !errorUtilidad) {
+      utilidadNetaActual = actualU.data.total;
+      if (soloFechas) {
+        porMesRendimiento = actualU.data.porMes.map((f) => ({
+          mes: f.mes,
+          ingresos_por_ventas: f.ventas,
+          utilidad_neta: f.utilidad,
+        }));
+      }
+    }
+    if (anteriorU?.data) utilidadNetaAnterior = anteriorU.data.total;
+  }
+
   const añosConVentas = new Set(
     porMes.filter((f) => f.ingresos_por_ventas > 0).map((f) => f.mes.slice(0, 4)),
   );
@@ -364,7 +408,7 @@ async function ContenidoInsights({
   // lado de la otra, mes a mes o año a año según cuántos datos haya.
   const barrasRendimientoAnio: BarraAgrupada[] = mostrarPorAnio
     ? Array.from(
-        porMes.reduce((mapa, f) => {
+        porMesRendimiento.reduce((mapa, f) => {
           const anio = f.mes.slice(0, 4);
           const actual = mapa.get(anio) ?? { ingresos: 0, utilidad: 0 };
           actual.ingresos += f.ingresos_por_ventas;
@@ -384,7 +428,7 @@ async function ContenidoInsights({
         }))
     : [];
 
-  const barrasRendimientoMes: BarraAgrupada[] = [...porMes]
+  const barrasRendimientoMes: BarraAgrupada[] = [...porMesRendimiento]
     .sort((a, b) => a.mes.localeCompare(b.mes))
     .map((f) => ({
       etiqueta: etiquetaMesCorta(f.mes),
@@ -420,8 +464,6 @@ async function ContenidoInsights({
     textoValor: formatoMonedaCorta(p.ingresos),
     enlace: enlaceConFiltro({ producto: p.item_id }),
   }));
-
-  const utilidadNetaActual = porMes.reduce((s, f) => s + f.utilidad_neta, 0);
 
   const hayComparacion = Boolean(rango);
 
@@ -459,13 +501,19 @@ async function ContenidoInsights({
               <div className="grid gap-4 sm:grid-cols-3 md:col-span-4">
                 <div className="flex flex-col items-center justify-center rounded-xl border-2 border-gray-200 bg-gray-50 p-4 text-center">
                   <h3 className="text-xs font-medium text-gray-700">Utilidad neta del período</h3>
-                  <p className="mt-2 text-4xl font-semibold tabular-nums text-gray-900 sm:text-5xl">
-                    {formatoMonedaCorta(utilidadNetaActual)}
-                  </p>
-                  {hayComparacion && (
-                    <div className="mt-2">
-                      <VariacionBadge actual={utilidadNetaActual} anterior={utilidadNetaAnterior} />
-                    </div>
+                  {errorUtilidad ? (
+                    <p className="mt-2 text-sm font-medium text-red-700">No se pudo calcular: {errorUtilidad}</p>
+                  ) : (
+                    <>
+                      <p className="mt-2 text-4xl font-semibold tabular-nums text-gray-900 sm:text-5xl">
+                        {formatoMonedaCorta(utilidadNetaActual)}
+                      </p>
+                      {hayComparacion && (
+                        <div className="mt-2">
+                          <VariacionBadge actual={utilidadNetaActual} anterior={utilidadNetaAnterior} />
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -621,7 +669,7 @@ async function ContenidoInsights({
               <div className="rounded-xl border-2 border-gray-200 p-4 md:col-span-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-medium text-gray-700">Margen por producto</h3>
-                  {hayComparacion && <VariacionBadge actual={utilidadNetaActual} anterior={utilidadAnteriorTotal} />}
+                  {hayComparacion && <VariacionBadge actual={margenActual} anterior={utilidadAnteriorTotal} />}
                 </div>
                 {barrasMargen.length === 0 ? (
                   <p className="text-sm text-gray-400">Aún no hay ventas registradas.</p>

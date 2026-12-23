@@ -67,7 +67,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 | `ajustar_inventario` | función | — |
 | `consumir_lotes_fifo` | función | — |
 | `descontar_inventario` | función | — |
-| `inventario_items` | tabla | Administrador (panel de Andrés), Apartados, CRM, Devoluciones y garantías (con cupones), Importación de datos (migración), Panel de control (Insights), Promociones y descuentos, Puntos de venta y kiosko, Resumen, Ventas |
+| `inventario_items` | tabla | Administrador (panel de Andrés), Apartados, CRM, Devoluciones y garantías (con cupones), Importación de datos (migración), Panel de control (Insights), Plataforma, Promociones y descuentos, Puntos de venta y kiosko, Resumen, Ventas |
 | `inventario_lotes` | tabla | — |
 | `inventario_movimientos` | tabla | — |
 | `inventario_receta` | tabla | — |
@@ -91,7 +91,7 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 ## Código compartido que importa
 
 - De [Puntos de venta y kiosko](../puntos-de-venta/README.md): `lib/puntos.ts`.
-- De la plataforma (utilidades de todos): `components/campo-moneda.tsx`, `components/descargar-csv.tsx`, `lib/empresa.ts`, `lib/fecha.ts`, `lib/leer-todas.ts`, `lib/supabase/server.ts`, `lib/texto.ts`.
+- De la plataforma (utilidades de todos): `components/campo-moneda.tsx`, `components/descargar-csv.tsx`, `lib/empresa.ts`, `lib/fecha.ts`, `lib/leer-todas.ts`, `lib/sku-servidor.ts`, `lib/sku.ts`, `lib/supabase/server.ts`, `lib/texto.ts`.
 
 ## Cuidado antes de cambiar algo aquí
 
@@ -101,3 +101,4 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 - Un insumo se vuelve producto desde su ficha («Convertir en producto»): update directo de `es_insumo` y `precio_venta`, sin SQL. No existe el camino contrario.
 - Las etiquetas de la lista y la ficha (Producto, Servicio, Insumo, Receta) salen de `inventario_items.es_insumo` y `tipo` y de `inventario_receta` leída por los dos lados (como resultado y como ingrediente): si cambia cómo se guardan las recetas o el significado de `es_insumo`, revisar `etiquetas-item.tsx`, `inventario/page.tsx` y `inventario/[id]/page.tsx`.
 - La categoría de un producto (`inventario_items.categoria`) ya no se muestra en la lista ni en la ficha, pero **se sigue usando**: Promociones (por categoría), las secciones del menú público `/pedir/[puntoId]` e Insights (por categoría). No borrarla ni renombrarla pensando que «no se ve en ningún lado».
+- El SKU automático sale de UNA sola regla (`src/lib/sku.ts`) que usan «Agregar producto», la importación CSV y el botón «Asignar SKU»: si cambia el formato, se cambia ahí. El SKU es único por empresa (no por punto): quien solo ve un punto de venta no puede numerar sin repetir, por eso no puede asignarlo en bloque.

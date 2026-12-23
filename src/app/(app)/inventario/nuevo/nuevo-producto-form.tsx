@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { sinTildes, primeraMayuscula } from "@/lib/texto";
+import { siguienteSku } from "@/lib/sku";
 import { ejemplosInventario } from "@/lib/ejemplos-negocio";
 import { UNIDADES } from "@/lib/unidades";
 import { CampoMoneda } from "@/components/campo-moneda";
@@ -102,12 +103,7 @@ export function NuevoProductoForm({
   // así dos personas agregando productos a la vez no chocan con el mismo SKU.
   // Se calcula sobre TODOS los productos de la empresa (no solo los del
   // punto elegido), porque el SKU es único para toda la empresa, no por punto.
-  const proximoSkuSugerido = String(
-    itemsTodos.reduce((max, item) => {
-      if (!item.sku || !/^\d+$/.test(item.sku)) return max;
-      return Math.max(max, Number(item.sku));
-    }, -1) + 1,
-  ).padStart(5, "0");
+  const proximoSkuSugerido = siguienteSku(itemsTodos.map((item) => item.sku));
 
   const esServicio = tipo === "servicio" && !volverAReceta;
 

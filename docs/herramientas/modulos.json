@@ -225,7 +225,8 @@
         "`es_insumo` decide qué sale en «Agregar venta» y en la página pública `/pedir/[puntoId]` (las dos filtran `es_insumo = false`) y hace que `registrar_venta()` rechace vender un insumo: cualquier lugar nuevo que liste productos vendibles debe filtrarlo igual.",
         "Un insumo se vuelve producto desde su ficha («Convertir en producto»): update directo de `es_insumo` y `precio_venta`, sin SQL. No existe el camino contrario.",
         "Las etiquetas de la lista y la ficha (Producto, Servicio, Insumo, Receta) salen de `inventario_items.es_insumo` y `tipo` y de `inventario_receta` leída por los dos lados (como resultado y como ingrediente): si cambia cómo se guardan las recetas o el significado de `es_insumo`, revisar `etiquetas-item.tsx`, `inventario/page.tsx` y `inventario/[id]/page.tsx`.",
-        "La categoría de un producto (`inventario_items.categoria`) ya no se muestra en la lista ni en la ficha, pero **se sigue usando**: Promociones (por categoría), las secciones del menú público `/pedir/[puntoId]` e Insights (por categoría). No borrarla ni renombrarla pensando que «no se ve en ningún lado»."
+        "La categoría de un producto (`inventario_items.categoria`) ya no se muestra en la lista ni en la ficha, pero **se sigue usando**: Promociones (por categoría), las secciones del menú público `/pedir/[puntoId]` e Insights (por categoría). No borrarla ni renombrarla pensando que «no se ve en ningún lado».",
+        "El SKU automático sale de UNA sola regla (`src/lib/sku.ts`) que usan «Agregar producto», la importación CSV y el botón «Asignar SKU»: si cambia el formato, se cambia ahí. El SKU es único por empresa (no por punto): quien solo ve un punto de venta no puede numerar sin repetir, por eso no puede asignarlo en bloque."
       ],
       "grupo": "Vender",
       "corto": "Inventario",
@@ -803,7 +804,8 @@
         }
       ],
       "cuidado": [
-        "Las ventas históricas NO descuentan inventario (ya ocurrieron en el sistema anterior): se desactiva el trigger mientras corre."
+        "Las ventas históricas NO descuentan inventario (ya ocurrieron en el sistema anterior): se desactiva el trigger mientras corre.",
+        "`cargar_inventario_inicial()` no inserta `sku`: el SKU lo asigna la pantalla después de cargar (`inventario/importar/actions.ts`). Si esa función se usa desde otro lugar, hay que asignar el SKU igual (`asignarSkuFaltantes()` en `src/lib/sku-servidor.ts`)."
       ],
       "grupo": "Administrar la plataforma",
       "corto": "Importación de datos",

@@ -6,6 +6,7 @@ import { sinTildes } from "@/lib/texto";
 import { etiquetaUnidad } from "@/lib/unidades";
 import { InventarioTabs } from "./inventario-tabs";
 import { EtiquetasItem } from "./etiquetas-item";
+import { AsignarSku } from "./asignar-sku";
 import { DescargarCsv } from "@/components/descargar-csv";
 
 type Item = {
@@ -50,9 +51,19 @@ function formatoMoneda(valor: number | null) {
 export function DirectorioInventario({
   items,
   creado,
+  skuFaltantes,
+  skuAsignados,
+  skuPendientes,
+  usaPuntos,
 }: {
   items: Item[];
   creado: boolean;
+  // Productos de la empresa que no tienen SKU (0 = no se muestra el aviso).
+  skuFaltantes: number;
+  // Resultado de «Asignar SKU» al recargar: cuántos se asignaron (null = no vienen de ahí).
+  skuAsignados: number | null;
+  skuPendientes: number;
+  usaPuntos: boolean;
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [orden, setOrden] = useState<Orden>("cantidad-asc");
@@ -140,6 +151,18 @@ export function DirectorioInventario({
           Producto creado correctamente.
         </p>
       )}
+
+      {skuAsignados !== null && (
+        <p className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
+          {skuAsignados === 0
+            ? "Todos los productos ya tienen SKU."
+            : `Listo: se asignó SKU a ${skuAsignados} producto${skuAsignados === 1 ? "" : "s"}.`}
+          {skuPendientes > 0 &&
+            ` Quedaron ${skuPendientes} sin SKU; vuelve a intentarlo con el botón de abajo.`}
+        </p>
+      )}
+
+      {skuFaltantes > 0 && <AsignarSku faltantes={skuFaltantes} usaPuntos={usaPuntos} />}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <input

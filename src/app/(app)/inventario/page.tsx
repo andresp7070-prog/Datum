@@ -10,9 +10,9 @@ import { DirectorioInventario } from "./directorio-inventario";
 export default async function InventarioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ creado?: string }>;
+  searchParams: Promise<{ creado?: string; sku?: string; skuPend?: string }>;
 }) {
-  const { creado } = await searchParams;
+  const { creado, sku, skuPend } = await searchParams;
 
   const supabase = await createClient();
   const perfil = await getPerfilActual();
@@ -40,9 +40,19 @@ export default async function InventarioPage({
 
   if (puntoSeleccionado) itemsQuery = itemsQuery.eq("punto_venta_id", puntoSeleccionado);
 
-  const [{ data: velocidadData }, { data: items }] = await Promise.all([
+  const [{ data: velocidadData }, { data: items }, { count: sinSku }] = await Promise.all([
     supabase.from("vista_velocidad_ventas").select("item_id, unidades_por_dia").eq("empresa_id", perfil.empresa_id),
     itemsQuery,
+    // Cuántos productos de la empresa no tienen SKU (para el aviso con el botón «Asignar SKU»).
+    // Consulta aparte: si falla, solo no sale el aviso. Una persona limitada a un punto de venta
+    // no lo ve: solo ve los productos de su punto y no podría numerar sin repetir.
+    perfil.punto_venta_id
+      ? Promise.resolve({ count: 0 })
+      : supabase
+          .from("inventario_items")
+          .select("id", { count: "exact", head: true })
+          .eq("empresa_id", perfil.empresa_id)
+          .is("sku", null),
   ]);
 
   const itemIds = (items ?? []).map((item) => item.id);
@@ -86,5 +96,18 @@ export default async function InventarioPage({
     fotoUrl: item.foto_path ? (fotoUrlsPorPath[item.foto_path] ?? null) : null,
   }));
 
-  return <DirectorioInventario items={itemsConDisponible} creado={creado === "1"} />;
+  // Resultado del botón «Asignar SKU» (viene en la dirección al recargar): solo números enteros.
+  const numeroDeLaDireccion = (valor?: string) =>
+    valor && /^\d{1,6}$/.test(valor) ? Number(valor) : null;
+
+  return (
+    <DirectorioInventario
+      items={itemsConDisponible}
+      creado={creado === "1"}
+      skuFaltantes={sinSku ?? 0}
+      skuAsignados={numeroDeLaDireccion(sku)}
+      skuPendientes={numeroDeLaDireccion(skuPend) ?? 0}
+      usaPuntos={perfil.empresas?.puntos_venta ? perfil.empresas.puntos_venta.some((punto) => punto.activo) : false}
+    />
+  );
 }

@@ -28,6 +28,7 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 ## Cuidado antes de cambiar algo aquí
 
 - Las ventas históricas NO descuentan inventario (ya ocurrieron en el sistema anterior): se desactiva el trigger mientras corre.
+- `cargar_inventario_inicial()` no inserta `sku`: el SKU lo asigna la pantalla después de cargar (`inventario/importar/actions.ts`). Si esa función se usa desde otro lugar, hay que asignar el SKU igual (`asignarSkuFaltantes()` en `src/lib/sku-servidor.ts`).
 
 ## Pantallas, rutas y código
 

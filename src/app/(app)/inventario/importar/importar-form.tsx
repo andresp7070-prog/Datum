@@ -69,9 +69,12 @@ export function ImportarInventarioForm({
 
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resultado, setResultado] = useState<{ creados: number; actualizados: number } | null>(
-    null,
-  );
+  const [resultado, setResultado] = useState<{
+    creados: number;
+    actualizados: number;
+    skuAsignados: number;
+    avisoSku: string | null;
+  } | null>(null);
 
   function limpiar() {
     setFilas([]);
@@ -187,7 +190,12 @@ export function ImportarInventarioForm({
         setError(resultado.error);
         return;
       }
-      setResultado({ creados: resultado.creados ?? 0, actualizados: resultado.actualizados ?? 0 });
+      setResultado({
+        creados: resultado.creados ?? 0,
+        actualizados: resultado.actualizados ?? 0,
+        skuAsignados: resultado.skuAsignados ?? 0,
+        avisoSku: resultado.avisoSku ?? null,
+      });
       setFilas([]);
       router.refresh();
     } catch (err) {
@@ -246,6 +254,10 @@ export function ImportarInventarioForm({
           En &quot;unidad&quot; puedes escribir como te salga natural — <em>kg, kilo, litro, lt, ml, libra,
           galón, unidad</em> — el sistema reconoce las formas comunes (con o sin tilde, mayúscula
           o minúscula). Si algo no lo reconoce, te avisa en la vista previa antes de confirmar.
+        </p>
+        <p className="mb-1">
+          Cada producto que no tenga SKU recibe uno automático al terminar la carga (de 5 dígitos,
+          en orden: 00000, 00001…); los que ya lo tienen no se tocan.
         </p>
         <p>
           &quot;es_insumo&quot; es <em>si</em> o <em>no</em>: los insumos son materiales de receta que no
@@ -429,13 +441,18 @@ export function ImportarInventarioForm({
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
       {resultado && (
-        <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-          Listo: {resultado.creados} producto{resultado.creados === 1 ? "" : "s"} nuevo
-          {resultado.creados === 1 ? "" : "s"} creado{resultado.creados === 1 ? "" : "s"}
-          {resultado.actualizados > 0
-            ? `, ${resultado.actualizados} existente${resultado.actualizados === 1 ? "" : "s"} actualizado${resultado.actualizados === 1 ? "" : "s"}.`
-            : "."}
-        </p>
+        <div className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
+          <p>
+            Listo: {resultado.creados} producto{resultado.creados === 1 ? "" : "s"} nuevo
+            {resultado.creados === 1 ? "" : "s"} creado{resultado.creados === 1 ? "" : "s"}
+            {resultado.actualizados > 0
+              ? `, ${resultado.actualizados} existente${resultado.actualizados === 1 ? "" : "s"} actualizado${resultado.actualizados === 1 ? "" : "s"}.`
+              : "."}
+            {resultado.skuAsignados > 0 &&
+              ` Se asignó un SKU automático a ${resultado.skuAsignados} producto${resultado.skuAsignados === 1 ? "" : "s"} que no tenían.`}
+          </p>
+          {resultado.avisoSku && <p className="mt-1 text-amber-700">{resultado.avisoSku}</p>}
+        </div>
       )}
     </div>
   );

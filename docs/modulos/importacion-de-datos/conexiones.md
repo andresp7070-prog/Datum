@@ -43,8 +43,9 @@ Una flecha **A → B** significa: *un cambio en A puede afectar a B*. Antes de d
 - De [Inventario](../inventario/README.md): `inventario/inventario-tabs.tsx`, `lib/ejemplos-negocio.ts`, `lib/unidades.ts`.
 - De [Puntos de venta y kiosko](../puntos-de-venta/README.md): `lib/puntos.ts`.
 - De [Ventas](../ventas/README.md): `ventas/ventas-tabs.tsx`.
-- De la plataforma (utilidades de todos): `components/descargar-csv.tsx`, `lib/csv.ts`, `lib/empresa.ts`, `lib/supabase/client.ts`, `lib/supabase/server.ts`, `lib/texto.ts`.
+- De la plataforma (utilidades de todos): `components/descargar-csv.tsx`, `lib/csv.ts`, `lib/empresa.ts`, `lib/sku-servidor.ts`, `lib/supabase/client.ts`, `lib/supabase/server.ts`, `lib/texto.ts`.
 
 ## Cuidado antes de cambiar algo aquí
 
 - Las ventas históricas NO descuentan inventario (ya ocurrieron en el sistema anterior): se desactiva el trigger mientras corre.
+- `cargar_inventario_inicial()` no inserta `sku`: el SKU lo asigna la pantalla después de cargar (`inventario/importar/actions.ts`). Si esa función se usa desde otro lugar, hay que asignar el SKU igual (`asignarSkuFaltantes()` en `src/lib/sku-servidor.ts`).

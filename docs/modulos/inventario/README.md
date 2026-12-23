@@ -33,6 +33,7 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 - Un insumo se vuelve producto desde su ficha («Convertir en producto»): update directo de `es_insumo` y `precio_venta`, sin SQL. No existe el camino contrario.
 - Las etiquetas de la lista y la ficha (Producto, Servicio, Insumo, Receta) salen de `inventario_items.es_insumo` y `tipo` y de `inventario_receta` leída por los dos lados (como resultado y como ingrediente): si cambia cómo se guardan las recetas o el significado de `es_insumo`, revisar `etiquetas-item.tsx`, `inventario/page.tsx` y `inventario/[id]/page.tsx`.
 - La categoría de un producto (`inventario_items.categoria`) ya no se muestra en la lista ni en la ficha, pero **se sigue usando**: Promociones (por categoría), las secciones del menú público `/pedir/[puntoId]` e Insights (por categoría). No borrarla ni renombrarla pensando que «no se ve en ningún lado».
+- El SKU automático sale de UNA sola regla (`src/lib/sku.ts`) que usan «Agregar producto», la importación CSV y el botón «Asignar SKU»: si cambia el formato, se cambia ahí. El SKU es único por empresa (no por punto): quien solo ve un punto de venta no puede numerar sin repetir, por eso no puede asignarlo en bloque.
 
 ## Pantallas, rutas y código
 
@@ -47,14 +48,15 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 | `/inventario/proyecciones` | Pantalla | `inventario/proyecciones/page.tsx` |
 | `/inventario/recetas` | Pantalla | `inventario/recetas/page.tsx` |
 
-**Acciones del servidor** (lo que se ejecuta al guardar o enviar algo): `inventario/[id]/actions.ts`, `inventario/nuevo/actions.ts`, `inventario/proveedores/actions.ts`.
+**Acciones del servidor** (lo que se ejecuta al guardar o enviar algo): `inventario/[id]/actions.ts`, `inventario/actions.ts`, `inventario/nuevo/actions.ts`, `inventario/proveedores/actions.ts`.
 
-<details><summary>Archivos de apoyo (19): formularios, componentes y utilidades</summary>
+<details><summary>Archivos de apoyo (20): formularios, componentes y utilidades</summary>
 
 - `inventario/[id]/ajustar-inventario.tsx`
 - `inventario/[id]/convertir-en-producto.tsx`
 - `inventario/[id]/dar-dotacion.tsx`
 - `inventario/[id]/receta/receta-form.tsx`
+- `inventario/asignar-sku.tsx`
 - `inventario/directorio-inventario.tsx`
 - `inventario/etiquetas-item.tsx`
 - `inventario/inventario-tabs.tsx`

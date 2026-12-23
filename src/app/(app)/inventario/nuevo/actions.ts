@@ -1,28 +1,8 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-
-// Genera el siguiente SKU secuencial de la empresa: 00000, 00001, 00002... —
-// solo tiene en cuenta los SKU numéricos ya usados, para no romperse si
-// alguien puso uno manual con letras.
-async function siguienteSku(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  empresaId: string,
-): Promise<string> {
-  const { data } = await supabase
-    .from("inventario_items")
-    .select("sku")
-    .eq("empresa_id", empresaId)
-    .not("sku", "is", null);
-
-  const maximo = (data ?? []).reduce((max, fila) => {
-    const sku = fila.sku ?? "";
-    if (!/^\d+$/.test(sku)) return max;
-    return Math.max(max, Number(sku));
-  }, -1);
-
-  return String(maximo + 1).padStart(5, "0");
-}
+import { siguienteSku } from "@/lib/sku";
+import { leerSkusEmpresa } from "@/lib/sku-servidor";
 
 export async function crearProducto(input: {
   nombre: string;
@@ -54,7 +34,16 @@ export async function crearProducto(input: {
     return { error: "Tu usuario no tiene una empresa asignada." };
   }
 
-  const skuFinal = input.sku?.trim() || (await siguienteSku(supabase, perfil.empresa_id));
+  // Si no escribieron un SKU, se asigna el siguiente de la empresa — la misma regla (src/lib/sku.ts)
+  // que usan la importación y el botón «Asignar SKU», y la que el formulario muestra como referencia.
+  let skuFinal = input.sku?.trim() || "";
+  if (!skuFinal) {
+    const existentes = await leerSkusEmpresa(supabase, perfil.empresa_id);
+    if (existentes.error) {
+      return { error: `No se pudo calcular el SKU automático: ${existentes.error}` };
+    }
+    skuFinal = siguienteSku(existentes.data);
+  }
 
   const { data, error } = await supabase
     .from("inventario_items")

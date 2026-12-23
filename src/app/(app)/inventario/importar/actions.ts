@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { asignarSkuFaltantes } from "@/lib/sku-servidor";
 
 export type FilaImportacion = {
   nombre: string;
@@ -16,7 +17,15 @@ export async function cargarInventarioInicial(
   filas: FilaImportacion[],
   reemplazar: boolean,
   puntoVentaId?: string | null,
-): Promise<{ error: string | null; creados: number | null; actualizados: number | null }> {
+): Promise<{
+  error: string | null;
+  creados: number | null;
+  actualizados: number | null;
+  // Cuántos productos recibieron un SKU automático después de cargar (los que no tenían).
+  skuAsignados?: number;
+  // Si no se pudo asignar el SKU (la importación igual quedó guardada), qué decirle a la persona.
+  avisoSku?: string | null;
+}> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -25,7 +34,7 @@ export async function cargarInventarioInicial(
 
   const { data: perfil } = await supabase
     .from("perfiles")
-    .select("empresa_id")
+    .select("empresa_id, punto_venta_id")
     .eq("id", user.id)
     .single();
 
@@ -51,7 +60,30 @@ export async function cargarInventarioInicial(
   if (error) return { error: error.message, creados: null, actualizados: null };
 
   const creados = data as number;
-  return { error: null, creados, actualizados: filas.length - creados };
+
+  // SKU automático para los productos que no tengan (los nuevos de este archivo y cualquiera que ya
+  // estuviera sin SKU). La regla de numeración está en src/lib/sku.ts. La importación YA quedó
+  // guardada: si esto falla no se cuenta como error de la carga — se avisa, y la persona puede usar
+  // el botón «Asignar SKU» de la lista de Productos.
+  let skuAsignados = 0;
+  let avisoSku: string | null = null;
+  const avisoBoton = "Usa el botón «Asignar SKU» que aparece arriba en la lista de Productos.";
+  if (perfil.punto_venta_id) {
+    avisoSku =
+      "No se asignó SKU automático: tu usuario solo ve un punto de venta y el SKU es único para toda la empresa. Pídele a quien administra la empresa que use el botón «Asignar SKU» de la lista de Productos.";
+  } else {
+    try {
+      const r = await asignarSkuFaltantes(supabase, perfil.empresa_id);
+      skuAsignados = r.asignados;
+      if (r.error || r.pendientes > 0) {
+        avisoSku = `No se pudo asignar SKU a ${r.pendientes || "algunos"} producto${r.pendientes === 1 ? "" : "s"}. ${avisoBoton}`;
+      }
+    } catch {
+      avisoSku = `No se pudo asignar el SKU automático. ${avisoBoton}`;
+    }
+  }
+
+  return { error: null, creados, actualizados: filas.length - creados, skuAsignados, avisoSku };
 }
 
 export type FilaRecetaImportacion = {

@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `136e907` | Promociones: la venta muestra su promoción en el Historial y el CSV de Promociones trae las cifras de ventas |
 | 2026-12-22 | `3b8c126` | Velocidad con volumen (parte sin SQL): día de Colombia y formatos de fecha y dinero sin crear un formateador por llamada |
 | 2026-12-22 | `57ce2ea` | Pantallas menores: usan el perfil compartido (getPerfilActual) dentro de su tanda de consultas; Mi cuenta pide juntas sus tres consultas |
 | 2026-12-21 | `9596b40` | Velocidad de carga: las pantallas hacían 5 a 9 viajes seguidos a Supabase; ahora 2 a 4 |

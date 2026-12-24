@@ -199,6 +199,9 @@ alter view vista_calificacion_clientes set (security_invoker = true);
 -- Efectividad de promociones: el rango de la campaña se compara contra la hora de cada
 -- venta (así sirve el índice por empresa y fecha). Equivale exactamente a pasar cada
 -- venta a "día de Colombia" y ver si cae entre la fecha de inicio y la de fin.
+-- NOTA 2026-12-24: esta vista se corrigió después (las unidades y el dinero regalado ya no cuentan
+-- las ventas anuladas): ver migraciones/2026-12-24-efectividad-promociones-sin-anuladas.sql. Este
+-- archivo ya corrió y es solo historia; si alguna vez se vuelve a correr entero, correr después ese.
 create or replace view vista_efectividad_promociones as
 with ventas_con_promo as (
   select distinct v.id as venta_id, v.monto, vi.promocion_id

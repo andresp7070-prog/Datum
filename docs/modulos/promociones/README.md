@@ -30,7 +30,7 @@ Detalle, con la razón de cada conexión y las tablas que toca, en [`conexiones.
 - Hoy ninguna pantalla crea cupones que no sean de devolución (los de iniciativa se crearían aquí; la regla de uso ya existe en la base de datos).
 - Si cambias a qué productos aplica una promoción (productos, categoría, todo el catálogo, fidelidad) o cómo Agregar venta marca las líneas con la promoción (`promocion_id`; precio 0 en las unidades regaladas), revisa también la tarjeta de promociones del Panel de control (`panel_promociones()` en `schema.sql`): repite esas reglas en SQL.
 - El Historial de ventas y su CSV nombran la promoción de cada venta con `src/lib/promociones.ts` (`etiquetaTipoPromocion`, `descripcionDePromocion()`, `promocionesUsadasEnLaVenta()`): si agregas un tipo de promoción o cambias qué guarda una línea de venta, revisa ese archivo.
-- El CSV de la lista de Promociones trae las cifras de `vista_efectividad_promociones`, las mismas de la ficha: si cambias esa vista, cambian las dos.
+- El CSV de la lista de Promociones trae las cifras de `vista_efectividad_promociones`, las mismas de la ficha (y el Resumen lee `ventas_con_este_descuento` de la misma vista): si cambias esa vista, cambian las tres pantallas. Ninguna de las seis cifras cuenta las ventas anuladas; cualquier cifra nueva debe seguir esa regla. Recuerda que `create or replace view` borra `security_invoker`: hay que volver a ponerlo.
 
 ## Pantallas, rutas y código
 

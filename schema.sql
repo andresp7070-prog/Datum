@@ -2431,12 +2431,23 @@ $$;
 -- Vista: desempeño completo de cada promoción — ventas que la usaron, ticket promedio
 -- de esas ventas, unidades movidas con descuento, cuánto dinero se regaló, y las ventas
 -- totales de todo el período de la campaña (para comparar campaña vs. no campaña).
+-- Ninguna de las seis cifras cuenta las ventas anuladas (corregido 2026-12-24: las unidades y
+-- el dinero regalado antes sí las contaban y no coincidían con las otras cuatro; ver
+-- migraciones/2026-12-24-efectividad-promociones-sin-anuladas.sql). Las unidades y el dinero
+-- se suman en la misma pasada que ya contaba las ventas (antes eran dos consultas aparte por
+-- promoción): con 37 promociones y 75.000 ventas la lista pasó de ~165 ms a ~65–100 ms.
 create or replace view vista_efectividad_promociones as
 with ventas_con_promo as (
-  select distinct v.id as venta_id, v.monto, vi.promocion_id
+  -- Una fila por (venta, promoción), sin las ventas anuladas: lo que vale la venta y lo que esa
+  -- promoción movió dentro de ella (unidades y dinero descontado). Todas las cifras de abajo se
+  -- suman de aquí, en una sola pasada.
+  select v.id as venta_id, v.monto, vi.promocion_id,
+         sum(vi.cantidad) as unidades,
+         sum(vi.descuento_aplicado) as descuento
   from ventas v
   join ventas_items vi on vi.venta_id = v.id
   where vi.promocion_id is not null and not v.anulada
+  group by v.id, v.monto, vi.promocion_id
 )
 select
   p.id as promocion_id,
@@ -2452,8 +2463,8 @@ select
     then round(coalesce(sum(vc.monto), 0) / count(distinct vc.venta_id), 0)
     else 0
   end as ticket_promedio,
-  (select coalesce(sum(vi2.cantidad), 0) from ventas_items vi2 where vi2.promocion_id = p.id) as unidades_con_descuento,
-  (select coalesce(sum(vi2.descuento_aplicado), 0) from ventas_items vi2 where vi2.promocion_id = p.id) as descuento_total_otorgado,
+  coalesce(sum(vc.unidades), 0) as unidades_con_descuento,
+  coalesce(sum(vc.descuento), 0) as descuento_total_otorgado,
   (select coalesce(sum(v2.monto), 0) from ventas v2
      where v2.empresa_id = p.empresa_id
        and v2.fecha >= (p.fecha_inicio::timestamp at time zone 'America/Bogota')

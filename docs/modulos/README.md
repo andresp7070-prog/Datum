@@ -29,7 +29,7 @@ El mapa que junta a todos: [`../mapa-de-impacto.md`](../mapa-de-impacto.md). Ín
 | [Ventas](ventas/README.md) | Registrar una venta en una sola pantalla, ver el historial, descargarlo y proyectar. | 0 |
 | [CRM](crm/README.md) | Clientes, su ficha con perfil de compra y calificación, y (solo en modo leads) el embudo de etapas. | 1 |
 | [Inventario](inventario/README.md) | Productos y servicios, stock con lotes, recetas, proveedores y proyecciones. | 3 |
-| [Promociones y descuentos](promociones/README.md) | Campañas de descuento, 2x1 y «lleve X gratis», su desempeño y los cupones de los clientes. | 5 |
+| [Promociones y descuentos](promociones/README.md) | Campañas de descuento, 2x1 y «lleve X gratis», su desempeño y los cupones de los clientes. | 4 |
 | [Devoluciones y garantías (con cupones)](devoluciones-y-garantias/README.md) | Devolver o reclamar una garantía en un solo paso (reembolso, cambio o cupón), con nota crédito automática. | 2 |
 | [Apartados](apartados/README.md) | A la medida de Manantial: el cliente abona, se separa la prenda y tiene 30 días para completar el pago. | 0 |
 | [Puntos de venta y kiosko](puntos-de-venta/README.md) | Varios locales por empresa, el selector de punto y el kiosko de autopedido. | 1 |

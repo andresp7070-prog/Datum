@@ -8,6 +8,7 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 
 | Fecha | Commit | Qué cambió |
 |---|---|---|
+| 2026-12-23 | `136e907` | Promociones: la venta muestra su promoción en el Historial y el CSV de Promociones trae las cifras de ventas |
 | 2026-12-23 | `cc4a51c` | Celular: menú ☰ que se esconde en pantallas chicas y el Panel (y otras pantallas) que ya caben |
 | 2026-12-23 | `a5f4898` | Panel de control y Ventas: clic en el nombre de la barra, sin subrayado, gráfica por hora a todo el ancho y solo 4 filtros de fecha |
 | 2026-12-22 | `6d67724` | Ventas: la tarjeta de la izquierda muestra el dinero vendido en el filtro (función nueva en la base de datos) |
@@ -47,6 +48,5 @@ Cambios (commits) que tocaron el código de este módulo, del más reciente al m
 | 2026-11-20 | `693cde2` | Restar el IVA del precio antes de mandarlo a Factus |
 | 2026-11-20 | `dd93152` | Mostrar el error de validación real que da Factus al rechazar una factura |
 | 2026-11-20 | `2146b35` | Mostrar el error real si Factus falla al facturar una venta |
-| 2026-11-20 | `685440a` | Mostrar error real si falla la consulta de empresa en Agregar venta |
 
-_Se muestran los 40 más recientes de 73. Para ver todos: `git log -- src/app/(app)/ventas/`._
+_Se muestran los 40 más recientes de 74. Para ver todos: `git log -- src/app/(app)/ventas/`._
